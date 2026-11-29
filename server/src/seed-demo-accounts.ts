@@ -28,14 +28,14 @@ async function main() {
     await dataSource.transaction(async (manager) => {
       const users = manager.getRepository(UserAccount); const roles = manager.getRepository(Role);
       for (const [email, displayName, roleName] of [
-        ['admin@codeit.local', 'Demo Administrator', 'Administrator'],
+        ['admin@codeit.local', 'Demo Super Admin', 'Super Admin'],
         ['teacher@codeit.local', 'Demo Teacher', 'Teacher'],
         ['student@codeit.local', 'Demo Student', 'Student'],
       ]) {
         if (await users.findOneBy({ email })) continue;
         const password = randomBytes(18).toString('base64url'); const role = await roles.findOneByOrFail({ name: roleName });
         const account = await users.save(users.create({ id: randomUUID(), email, displayName, roleName: role.name, status: 'active', passwordHash: await argon2.hash(password, { type: argon2.argon2id }) }));
-        if (roleName !== 'Administrator') await manager.getRepository(StudentProfile).save({ userId: account.id });
+        if (roleName === 'Student') await manager.getRepository(StudentProfile).save({ userId: account.id });
         if (roleName === 'Teacher') await manager.getRepository(TeacherProfile).save({ userId: account.id, approvedByUserId: (await users.findOneByOrFail({ email: 'admin@codeit.local' })).id });
         results.push({ email, role: roleName, password });
       }

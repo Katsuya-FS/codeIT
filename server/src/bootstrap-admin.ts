@@ -17,23 +17,23 @@ async function bootstrapAdmin() {
   await dataSource.initialize();
   try {
     await dataSource.transaction(async (manager) => {
-      const role = await manager.getRepository(Role).findOne({ where: { name: 'Administrator' }, lock: { mode: 'pessimistic_write' } });
-      if (!role) throw new Error('Administrator role seed is missing. Run the database migrations.');
+      const role = await manager.getRepository(Role).findOne({ where: { name: 'Super Admin' }, lock: { mode: 'pessimistic_write' } });
+      if (!role) throw new Error('Super Admin role seed is missing. Run the database migrations.');
       const repo = manager.getRepository(UserAccount);
       const existingAdmin = await repo.countBy({ roleName: role.name });
-      if (existingAdmin) throw new Error('An Administrator already exists. Bootstrap can only run once.');
+      if (existingAdmin) throw new Error('A Super Admin already exists. Bootstrap can only run once.');
       await repo.save({
         id: randomUUID(), email, displayName, roleName: role.name, status: 'active',
         passwordHash: await argon2.hash(password, { type: argon2.argon2id }),
       });
     });
-    process.stdout.write('Initial Administrator created. Remove ADMIN_PASSWORD from the environment now.\n');
+    process.stdout.write('Initial Super Admin created. Remove ADMIN_PASSWORD from the environment now.\n');
   } finally {
     await dataSource.destroy();
   }
 }
 
 bootstrapAdmin().catch((error: unknown) => {
-  process.stderr.write(`${error instanceof Error ? error.message : 'Administrator bootstrap failed.'}\n`);
+  process.stderr.write(`${error instanceof Error ? error.message : 'Super Admin bootstrap failed.'}\n`);
   process.exitCode = 1;
 });

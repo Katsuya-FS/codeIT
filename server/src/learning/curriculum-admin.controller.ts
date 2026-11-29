@@ -9,7 +9,7 @@ import { LearningService } from './learning.service';
 
 @Controller('admin')
 @UseGuards(AccessGuard, RolesGuard)
-@RequireRoles('Administrator')
+@RequireRoles('Admin', 'Super Admin')
 export class CurriculumAdminController {
   constructor(private readonly learning: LearningService) {}
   @Post('modules') createModule(@Body() dto: CreateModuleDto) { return this.learning.createModule(dto); }

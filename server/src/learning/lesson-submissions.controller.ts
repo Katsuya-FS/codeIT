@@ -56,7 +56,7 @@ export class TeacherLessonSubmissionsController {
 
 @Controller('admin/dashboard/submissions')
 @UseGuards(AccessGuard, RolesGuard)
-@RequireRoles('Administrator')
+@RequireRoles('Admin', 'Super Admin')
 export class AdminLessonSubmissionsController {
   constructor(private readonly submissions: LessonSubmissionsService) {}
 

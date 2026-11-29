@@ -18,20 +18,20 @@ export class RoleRequestsController {
   }
 
   @Get('admin/role-requests')
-  @RequireRoles('Administrator')
+  @RequireRoles('Admin', 'Super Admin')
   listRequests(@Query('status') status?: string, @Query('page') page?: string, @Query('limit') limit?: string) {
     return this.auth.listRoleRequests(status, page, limit);
   }
 
   @Post('admin/role-requests/:id/approve')
-  @RequireRoles('Administrator')
+  @RequireRoles('Admin', 'Super Admin')
   @HttpCode(HttpStatus.OK)
   approve(@Param('id') id: string, @Req() request: Request & { user: UserAccount }) {
     return this.auth.decideRoleRequest(id, request.user, 'approved');
   }
 
   @Post('admin/role-requests/:id/reject')
-  @RequireRoles('Administrator')
+  @RequireRoles('Admin', 'Super Admin')
   @HttpCode(HttpStatus.OK)
   reject(@Param('id') id: string, @Req() request: Request & { user: UserAccount }) {
     return this.auth.decideRoleRequest(id, request.user, 'rejected');

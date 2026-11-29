@@ -14,6 +14,8 @@ export function validateEnvironment(values: Record<string, unknown>) {
   const hasRunnerToken = typeof values.JAVA_RUNNER_TOKEN === 'string' && values.JAVA_RUNNER_TOKEN.length > 0;
   if (hasRunnerUrl !== hasRunnerToken) throw new Error('JAVA_RUNNER_URL and JAVA_RUNNER_TOKEN must be configured together.');
   if (hasRunnerToken && String(values.JAVA_RUNNER_TOKEN).length < 32) throw new Error('JAVA_RUNNER_TOKEN must be at least 32 characters.');
+  if (values.GEMINI_API_KEY !== undefined && typeof values.GEMINI_API_KEY !== 'string') throw new Error('GEMINI_API_KEY must be a string.');
+  if (values.GEMINI_MODEL !== undefined && typeof values.GEMINI_MODEL !== 'string') throw new Error('GEMINI_MODEL must be a string.');
   values.DB_PORT = port;
   values.PORT = appPort;
   values.TRUST_PROXY_HOPS = proxyHops;

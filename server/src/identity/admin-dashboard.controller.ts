@@ -8,7 +8,7 @@ type CountRow = { total: string | number };
 
 @Controller('admin/dashboard')
 @UseGuards(AccessGuard, RolesGuard)
-@RequireRoles('Administrator')
+@RequireRoles('Admin', 'Super Admin')
 export class AdminDashboardController {
   constructor(private readonly db: DataSource) {}
 
@@ -29,12 +29,17 @@ export class AdminDashboardController {
   }
 
   @Get('lessons')
-  async lessons(@Query('page') pageValue = '1', @Query('limit') limitValue = '25', @Query('search') searchValue = '', @Query('status') status = 'all') {
+  async lessons(@Query('page') pageValue = '1', @Query('limit') limitValue = '10', @Query('search') searchValue = '', @Query('status') status = 'all', @Query('language') language = 'all') {
     const { page, limit, offset } = this.pagination(pageValue, limitValue);
     const search = searchValue.trim();
     if (search.length > 120) throw new BadRequestException('Content search must be 120 characters or fewer.');
     if (!['all', 'published', 'unpublished'].includes(status)) throw new BadRequestException('Invalid lesson publication filter.');
-    const where = status === 'all' ? '1=1' : status === 'published' ? "lesson.status = 'published' AND EXISTS (SELECT 1 FROM `LessonVersions` version WHERE version.lesson_id = lesson.id AND version.status = 'published')" : "lesson.status <> 'published'";
+    if (!['all', 'java', 'python', 'csharp', 'other'].includes(language)) throw new BadRequestException('Choose Java, Python, C#, other, or all languages.');
+    let where = status === 'all' ? '1=1' : status === 'published' ? "lesson.status = 'published' AND EXISTS (SELECT 1 FROM `LessonVersions` version WHERE version.lesson_id = lesson.id AND version.status = 'published')" : "lesson.status <> 'published'";
+    if (language === 'java') where += " AND LOWER(module.title) LIKE '%java%'";
+    if (language === 'python') where += " AND LOWER(module.title) LIKE '%python%'";
+    if (language === 'csharp') where += " AND (LOWER(module.title) LIKE '%c#%' OR LOWER(module.title) LIKE '%csharp%' OR LOWER(module.title) LIKE '%c sharp%')";
+    if (language === 'other') where += " AND LOWER(module.title) NOT LIKE '%java%' AND LOWER(module.title) NOT LIKE '%python%' AND LOWER(module.title) NOT LIKE '%c#%' AND LOWER(module.title) NOT LIKE '%csharp%' AND LOWER(module.title) NOT LIKE '%c sharp%'";
     const searchClause = search ? ' AND (lesson.title LIKE ? OR module.title LIKE ?)' : '';
     const params = search ? [`%${search}%`, `%${search}%`] : [];
     const [rows, countRows] = await Promise.all([
@@ -48,15 +53,19 @@ export class AdminDashboardController {
   }
 
   @Get('challenges')
-  async challenges(@Query('page') pageValue = '1', @Query('limit') limitValue = '25', @Query('search') searchValue = '') {
+  async challenges(@Query('page') pageValue = '1', @Query('limit') limitValue = '10', @Query('search') searchValue = '', @Query('language') language = 'all') {
     const { page, limit, offset } = this.pagination(pageValue, limitValue);
     const search = searchValue.trim();
     if (search.length > 120) throw new BadRequestException('Content search must be 120 characters or fewer.');
+    if (!['all', 'java', 'python', 'csharp'].includes(language)) throw new BadRequestException('Choose Java, Python, C#, or all languages.');
+    const languageClause = language === 'all' ? '' : ' AND language = ?';
     const searchClause = search ? ' AND title LIKE ?' : '';
-    const params = search ? [`%${search}%`] : [];
+    const params: Array<string> = [];
+    if (language !== 'all') params.push(language);
+    if (search) params.push(`%${search}%`);
     const [rows, countRows] = await Promise.all([
-      this.db.query(`SELECT id, language, title, difficulty, sequence, status FROM \`CodingChallenges\` WHERE status = 'published'${searchClause} ORDER BY language ASC, sequence ASC LIMIT ? OFFSET ?`, [...params, limit, offset]),
-      this.db.query(`SELECT COUNT(*) AS total FROM \`CodingChallenges\` WHERE status = 'published'${searchClause}`, params) as Promise<CountRow[]>,
+      this.db.query(`SELECT id, language, title, difficulty, sequence, status FROM \`CodingChallenges\` WHERE status = 'published'${languageClause}${searchClause} ORDER BY language ASC, sequence ASC LIMIT ? OFFSET ?`, [...params, limit, offset]),
+      this.db.query(`SELECT COUNT(*) AS total FROM \`CodingChallenges\` WHERE status = 'published'${languageClause}${searchClause}`, params) as Promise<CountRow[]>,
     ]);
     return { data: rows, page, limit, total: Number(countRows[0]?.total ?? 0) };
   }

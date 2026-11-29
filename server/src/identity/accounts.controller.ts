@@ -12,7 +12,7 @@ class RoleDto { @IsIn(['Student', 'Teacher']) role!: 'Student' | 'Teacher'; }
 
 @Controller('admin/users')
 @UseGuards(AccessGuard, RolesGuard)
-@RequireRoles('Administrator')
+@RequireRoles('Admin', 'Super Admin')
 export class AccountsController {
   constructor(private readonly auth: AuthService) {}
   @Get() list(@Query('page') page?: string, @Query('limit') limit?: string, @Query('role') role?: string, @Query('search') search?: string) {

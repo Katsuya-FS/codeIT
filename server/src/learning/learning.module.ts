@@ -12,10 +12,11 @@ import { CurriculumAdminController } from './curriculum-admin.controller';
 import { ChallengesController } from './challenges.controller';
 import { AdminLessonSubmissionsController, ApprovedLessonFileController, TeacherLessonSubmissionsController } from './lesson-submissions.controller';
 import { LessonSubmissionsService } from './lesson-submissions.service';
+import { SupportChatController } from './support-chat.controller';
 
 @Module({
   imports: [TypeOrmModule.forFeature([StudentProfile, CourseModule, Lesson, LessonVersion, LessonCompletion]), AuthModule],
-  controllers: [LessonsController, CurriculumAdminController, ChallengesController, TeacherLessonSubmissionsController, AdminLessonSubmissionsController, ApprovedLessonFileController],
+  controllers: [LessonsController, CurriculumAdminController, ChallengesController, TeacherLessonSubmissionsController, AdminLessonSubmissionsController, ApprovedLessonFileController, SupportChatController],
   providers: [LearningService, LessonSubmissionsService],
 })
 export class LearningModule {}

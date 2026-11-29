@@ -40,3 +40,8 @@ After applying migrations, run `npm --workspace server run bootstrap:admin` once
 - TypeORM schema synchronization is disabled. Database changes must be made through reviewed migrations.
 - Lesson PDFs are limited to 10 MiB, validated before storage, and served through authenticated routes. Back up `LESSON_UPLOAD_DIR` alongside the database; the stored PDFs are not tracked in Git.
 - The initial dependency audit reported 18 advisories (15 high, 3 moderate). The available automated fixes required major top-level version changes, so they were not forced; review and resolve these advisories before production deployment.
+
+### Gemini grounded support chat
+
+The authenticated support chat uses Google's Gemini `generateContent` API. Set `GEMINI_API_KEY` in the server environment; `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite` and may be overridden. If the configured model is temporarily rate-limited or unavailable, the server retries with `gemini-3.5-flash-lite`. The API sends the user's current question and a small set of retrieved published lesson/challenge passages or built-in CodeIT help articles. It does not send account details or enable web search. Missing configuration or provider errors are shown in the chat. Gemini API usage is subject to Google's current terms and pricing. Restart the API after changing its environment.
+

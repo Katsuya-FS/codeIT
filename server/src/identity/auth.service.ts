@@ -144,7 +144,7 @@ export class AuthService {
 
   async listUsers(pageValue = '1', limitValue = '25', role = 'all', searchValue = '') {
     const { page, limit, skip } = this.pagination(pageValue, limitValue);
-    if (!['all', 'Student', 'Teacher', 'Administrator'].includes(role)) throw new BadRequestException('Invalid account role filter.');
+    if (!['all', 'Student', 'Teacher', 'Admin', 'Super Admin'].includes(role)) throw new BadRequestException('Invalid account role filter.');
     if (searchValue.length > 120) throw new BadRequestException('Account search must be 120 characters or fewer.');
     const search = searchValue.trim();
     const query = this.users.createQueryBuilder('user')
@@ -168,7 +168,7 @@ export class AuthService {
       const accounts = manager.getRepository(UserAccount);
       const user = await accounts.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!user) throw new NotFoundException('Account not found.');
-      if (user.roleName === 'Administrator') throw new BadRequestException('Administrator accounts cannot be changed here.');
+      if (['Admin', 'Super Admin'].includes(user.roleName)) throw new BadRequestException('Administrator accounts cannot be changed here.');
       if (user.roleName === roleName) return { id: user.id, roleName: user.roleName };
 
       if (roleName === 'Teacher') {
@@ -194,7 +194,7 @@ export class AuthService {
   }
 
   async setUserStatus(id: string, status: 'active' | 'inactive', admin: UserAccount) {
-    if (id === admin.id && status === 'inactive') throw new BadRequestException('You cannot deactivate your own Administrator account.');
+    if (id === admin.id && status === 'inactive') throw new BadRequestException('You cannot deactivate your own administrator account.');
     return this.dataSource.transaction(async (manager) => {
       const accounts = manager.getRepository(UserAccount);
       const user = await accounts.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });

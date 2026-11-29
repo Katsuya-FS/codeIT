@@ -23,13 +23,13 @@ export class LearningService {
   ) {}
 
   async listModules(userId: string) {
-    await this.requireStudent(userId);
     const modules = await this.modules.createQueryBuilder('module').leftJoinAndSelect('module.lessons', 'lesson', 'lesson.status = :published', { published: 'published' })
       .leftJoinAndSelect('lesson.versions', 'version', 'version.status = :versionStatus', { versionStatus: 'published' })
       .where('module.status = :moduleStatus', { moduleStatus: 'published' })
       .orderBy('module.sequence', 'ASC').addOrderBy('lesson.sequence', 'ASC').addOrderBy('version.versionNumber', 'DESC').getMany();
     return modules.map((module) => ({
       id: module.id, title: module.title, sequence: module.sequence,
+      language: /c#|csharp/i.test(module.title) ? 'csharp' : /python/i.test(module.title) ? 'python' : /java/i.test(module.title) ? 'java' : 'general',
       lessons: module.lessons.map((lesson) => ({
         id: lesson.id, title: lesson.title, sequence: lesson.sequence,
         currentVersion: this.latestPublished(lesson.versions),
@@ -38,7 +38,6 @@ export class LearningService {
   }
 
   async getLesson(userId: string, lessonId: string) {
-    await this.requireStudent(userId);
     const lesson = await this.lessons.createQueryBuilder('lesson').innerJoinAndSelect('lesson.module', 'module')
       .leftJoinAndSelect('lesson.versions', 'version', 'version.status = :status', { status: 'published' })
       .where('lesson.id = :lessonId AND lesson.status = :lessonStatus AND module.status = :moduleStatus', { lessonId, lessonStatus: 'published', moduleStatus: 'published' })
