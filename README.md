@@ -4,9 +4,9 @@ CodeIT is a Java fundamentals learning platform. The approved architecture and d
 
 ## Project status
 
-The project includes React/Vite client, NestJS API, MySQL/TypeORM, Student registration/login, rotating refresh sessions, Teacher role requests, Administrator review/account controls, versioned curriculum, lesson completion tracking, five coding challenges, and classroom management. Teachers can create classrooms, approve/reject student join requests, assign published challenges, and propose lessons as PDF uploads. Administrators can preview those PDFs, approve and publish them into the selected module, or reject them with feedback. Students join with a classroom code and can view current classes and assignments. Each first completed lesson and challenge awards 5 points in an idempotent ledger. A separate local interpreter process evaluates a bounded Java learning subset; it does not invoke `javac` or run arbitrary Java bytecode. Quiz authoring/assignments, badges, and reporting remain future work.
+The project includes a React/Vite client, NestJS API, MySQL/TypeORM, registration/login, versioned lessons, classroom management, multiple-choice quizzes, and challenge tracks in Java, Python, and C#. Each language has five matching challenges and independent completion progress. Teachers can assign published challenges in any supported language. First-time lesson, quiz, and challenge completions award 5 points in an idempotent ledger. The local interpreter evaluates bounded educational subsets for all three languages; it does not invoke a compiler or run arbitrary programs.
 
-The curriculum migrations seed six sample Java Foundations lessons, five challenge statements, public examples, and server-side hidden test data so a new database has published learning content.
+The migrations seed six lessons each for Java, Python, and C# Foundations, plus five challenge statements per supported language with examples and server-side hidden test data.
 
 ## Requirements
 
@@ -25,7 +25,7 @@ After migrations, create local-only Student, Teacher, and Administrator demo acc
 
 The client is served at `http://localhost:5173`; the versioned API is at `http://localhost:3000/api/v1`. Health check: `GET /api/v1/health`.
 
-Implemented API slices include `POST /auth/register|login|refresh|logout`, `GET /me`, Student `POST /role-requests`, Administrator role/account and curriculum management, learner lesson catalog/detail/completion/progress, authenticated challenge catalog/submission, teacher/student classroom routes, and teacher lesson proposal plus administrator review routes. Administrator curriculum routes create/publish modules, lessons, and lesson versions. Challenge submissions are sent to the localhost-only interpreter, which checks custom input and server-side sample/hidden cases and returns program output plus aggregate results. It accepts a small Java syntax subset used by the included exercises; unsupported syntax appears as an interpreter message.
+Implemented API slices include authentication, Administrator role/account and curriculum management, learner lesson catalog/detail/completion/progress, language-filtered challenge lists and submissions, teacher/student classroom routes, and classroom quiz routes. Challenge code runs in a local-only interpreter. Java, Python, and C# support the limited syntax used by their included exercises; unsupported syntax appears as an interpreter message.
 
 ### Initial administrator
 
@@ -34,7 +34,7 @@ After applying migrations, run `npm --workspace server run bootstrap:admin` once
 ## Security notes
 
 - Passwords use Argon2id. Refresh tokens are held in an HttpOnly, SameSite=Lax cookie and only their SHA-256 hashes are persisted. Access tokens remain in client memory.
-- The API does not interpret submissions itself. Local challenge checks go to a separate, localhost-only interpreter process that parses a bounded Java subset without launching a shell, compiler, or user-controlled process. Do not expand this to arbitrary Java or production workloads without an OS/container sandbox.
+- The API does not interpret submissions itself. Local challenge checks go to a separate, localhost-only interpreter process that parses bounded Java, Python, or C# subsets without launching a shell, compiler, or user-controlled process. No Docker or language runtime installation is needed for local learning exercises. Do not expand this to arbitrary-language execution or production workloads without an OS/container sandbox.
 - Authentication requests are throttled to five per minute per client IP, with a global limit of 60 requests per minute per IP. The default throttler store is process-local; configure shared storage before running multiple API instances. Set `TRUST_PROXY_HOPS` only to the number of trusted reverse-proxy hops so client IP limits are accurate.
 - Email verification and self-service recovery are not implemented; email is not proof of identity for account recovery.
 - TypeORM schema synchronization is disabled. Database changes must be made through reviewed migrations.

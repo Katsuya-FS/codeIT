@@ -21,6 +21,10 @@ import { StudentPointsAndChallengeProgress1794965000000 } from './migrations/179
 import { Classrooms1794966000000 } from './migrations/1794966000000-Classrooms';
 import { TeacherLessonSubmissions1794967000000 } from './migrations/1794967000000-TeacherLessonSubmissions';
 import { UserProfiles1794968000000 } from './migrations/1794968000000-UserProfiles';
+import { ClassroomLessonPosts1794969000000 } from './migrations/1794969000000-ClassroomLessonPosts';
+import { ClassroomQuizzes1794970000000 } from './migrations/1794970000000-ClassroomQuizzes';
+import { MultilingualChallenges1794971000000 } from './migrations/1794971000000-MultilingualChallenges';
+import { PythonAndCSharpLessons1794972000000 } from './migrations/1794972000000-PythonAndCSharpLessons';
 import { validateEnvironment } from './config/environment';
 
 const env = validateEnvironment(process.env);
@@ -28,6 +32,6 @@ export default new DataSource({
   type: 'mysql', host: String(env.DB_HOST), port: Number(env.DB_PORT), username: String(env.DB_USERNAME),
   password: String(env.DB_PASSWORD), database: String(env.DB_DATABASE),
   entities: [Role, UserAccount, StudentProfile, TeacherProfile, RoleChangeRequest, RefreshSession, CourseModule, Lesson, LessonVersion, LessonCompletion],
-  migrations: [InitialIdentity1763400000000, TeacherApproval1794960000000, Curriculum1794961000000, StarterCurriculum1794962000000, SampleLearningAndChallenges1794963000000, HiddenChallengeCases1794964000000, StudentPointsAndChallengeProgress1794965000000, Classrooms1794966000000, TeacherLessonSubmissions1794967000000, UserProfiles1794968000000], synchronize: false, migrationsRun: false,
+  migrations: [InitialIdentity1763400000000, TeacherApproval1794960000000, Curriculum1794961000000, StarterCurriculum1794962000000, SampleLearningAndChallenges1794963000000, HiddenChallengeCases1794964000000, StudentPointsAndChallengeProgress1794965000000, Classrooms1794966000000, TeacherLessonSubmissions1794967000000, UserProfiles1794968000000, ClassroomLessonPosts1794969000000, ClassroomQuizzes1794970000000, MultilingualChallenges1794971000000, PythonAndCSharpLessons1794972000000], synchronize: false, migrationsRun: false,
   charset: 'utf8mb4', timezone: 'Z',
 });

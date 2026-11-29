@@ -29,15 +29,16 @@ export class AdminDashboardController {
   }
 
   @Get('lessons')
-  async lessons(@Query('page') pageValue = '1', @Query('limit') limitValue = '25', @Query('search') searchValue = '') {
+  async lessons(@Query('page') pageValue = '1', @Query('limit') limitValue = '25', @Query('search') searchValue = '', @Query('status') status = 'all') {
     const { page, limit, offset } = this.pagination(pageValue, limitValue);
     const search = searchValue.trim();
     if (search.length > 120) throw new BadRequestException('Content search must be 120 characters or fewer.');
-    const where = `lesson.status = 'published' AND EXISTS (SELECT 1 FROM \`LessonVersions\` version WHERE version.lesson_id = lesson.id AND version.status = 'published')`;
+    if (!['all', 'published', 'unpublished'].includes(status)) throw new BadRequestException('Invalid lesson publication filter.');
+    const where = status === 'all' ? '1=1' : status === 'published' ? "lesson.status = 'published' AND EXISTS (SELECT 1 FROM `LessonVersions` version WHERE version.lesson_id = lesson.id AND version.status = 'published')" : "lesson.status <> 'published'";
     const searchClause = search ? ' AND (lesson.title LIKE ? OR module.title LIKE ?)' : '';
     const params = search ? [`%${search}%`, `%${search}%`] : [];
     const [rows, countRows] = await Promise.all([
-      this.db.query(`SELECT lesson.id, lesson.title, lesson.sequence, module.title AS moduleTitle, module.status AS moduleStatus,
+      this.db.query(`SELECT lesson.id, lesson.title, lesson.sequence, lesson.status, module.title AS moduleTitle,
         (SELECT MAX(version.version_number) FROM \`LessonVersions\` version WHERE version.lesson_id = lesson.id AND version.status = 'published') AS publishedVersion
         FROM \`Lessons\` lesson INNER JOIN \`CourseModules\` module ON module.id = lesson.module_id
         WHERE ${where}${searchClause} ORDER BY module.sequence ASC, lesson.sequence ASC LIMIT ? OFFSET ?`, [...params, limit, offset]),
@@ -54,7 +55,7 @@ export class AdminDashboardController {
     const searchClause = search ? ' AND title LIKE ?' : '';
     const params = search ? [`%${search}%`] : [];
     const [rows, countRows] = await Promise.all([
-      this.db.query(`SELECT id, title, difficulty, sequence, status FROM \`CodingChallenges\` WHERE status = 'published'${searchClause} ORDER BY sequence ASC LIMIT ? OFFSET ?`, [...params, limit, offset]),
+      this.db.query(`SELECT id, language, title, difficulty, sequence, status FROM \`CodingChallenges\` WHERE status = 'published'${searchClause} ORDER BY language ASC, sequence ASC LIMIT ? OFFSET ?`, [...params, limit, offset]),
       this.db.query(`SELECT COUNT(*) AS total FROM \`CodingChallenges\` WHERE status = 'published'${searchClause}`, params) as Promise<CountRow[]>,
     ]);
     return { data: rows, page, limit, total: Number(countRows[0]?.total ?? 0) };

@@ -14,51 +14,52 @@ export class ChallengesController {
 
   private runnerConfig() {
     const url = this.config.get<string>('JAVA_RUNNER_URL'); const token = this.config.get<string>('JAVA_RUNNER_TOKEN');
-    if (!url || !token) throw new ServiceUnavailableException('The local Java interpreter is not configured.');
+    if (!url || !token) throw new ServiceUnavailableException('The local code interpreter is not configured.');
     return { url: url.replace(/\/$/, ''), token };
   }
 
   private async ensureRunnable(request: Request & { user: UserAccount }, id: string) {
     const [profile] = await this.db.query('SELECT user_id FROM StudentProfiles WHERE user_id = ? LIMIT 1', [request.user.id]);
     if (!profile) throw new ForbiddenException('A learner profile is required.');
-    const [challenge] = await this.db.query('SELECT id FROM CodingChallenges WHERE id = ? AND status = ?', [id, 'published']);
+    const [challenge] = await this.db.query('SELECT id, language FROM CodingChallenges WHERE id = ? AND status = ?', [id, 'published']);
     if (!challenge) throw new NotFoundException('Challenge not found.');
+    return challenge as { id: string; language: string };
   }
 
   @Post(':id/run')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async run(@Req() request: Request & { user: UserAccount }, @Param('id') id: string, @Body() body: { code?: string; input?: string }) {
-    await this.ensureRunnable(request, id);
+    const challenge = await this.ensureRunnable(request, id);
     if (typeof body.code !== 'string' || body.code.length > 50_000) throw new BadRequestException('Provide source code under 50,000 characters.');
     if (typeof body.input !== 'string' || body.input.length > 10_000) throw new BadRequestException('Provide standard input under 10,000 characters.');
     const { url, token } = this.runnerConfig();
     try {
       const response = await fetch(`${url}/run`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ code: body.code, input: body.input }), signal: AbortSignal.timeout(12_000),
+        body: JSON.stringify({ language: challenge.language, code: body.code, input: body.input }), signal: AbortSignal.timeout(12_000),
       });
       const result = await response.json() as { output?: string; error?: string };
       if (!response.ok || result.error) return { status: 'error', message: result.error ?? 'The interpreter rejected the request.', output: '' };
       return { status: 'ran', output: result.output ?? '' };
     } catch {
-      throw new ServiceUnavailableException('The Java interpreter could not be reached. Restart the app with npm run dev.');
+      throw new ServiceUnavailableException('The local code interpreter could not be reached. Restart the app with npm run dev.');
     }
   }
 
   @Post(':id/interactive-sessions')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async startInteractiveSession(@Req() request: Request & { user: UserAccount }, @Param('id') id: string, @Body() body: { code?: string }) {
-    await this.ensureRunnable(request, id);
+    const challenge = await this.ensureRunnable(request, id);
     if (typeof body.code !== 'string' || body.code.length > 50_000) throw new BadRequestException('Provide source code under 50,000 characters.');
     const { url, token } = this.runnerConfig();
     try {
-      const response = await fetch(`${url}/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ ownerId: request.user.id, code: body.code }), signal: AbortSignal.timeout(12_000) });
+      const response = await fetch(`${url}/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ ownerId: request.user.id, language: challenge.language, code: body.code }), signal: AbortSignal.timeout(12_000) });
       const result = await response.json() as { sessionId?: string; message?: string; error?: string };
       if (!response.ok || !result.sessionId) throw new Error(result.message ?? result.error ?? 'Could not start an interactive session.');
       return { sessionId: result.sessionId };
     } catch (error) {
       if (error instanceof Error && error.message !== 'fetch failed') throw new BadRequestException(error.message);
-      throw new ServiceUnavailableException('The Java interpreter could not be reached. Restart the app with npm run dev.');
+      throw new ServiceUnavailableException('The local code interpreter could not be reached. Restart the app with npm run dev.');
     }
   }
 
@@ -72,7 +73,7 @@ export class ChallengesController {
       return result;
     } catch (error) {
       if (error instanceof NotFoundException) throw error;
-      throw new ServiceUnavailableException('The Java interpreter could not be reached.');
+      throw new ServiceUnavailableException('The local code interpreter could not be reached.');
     }
   }
 
@@ -88,7 +89,7 @@ export class ChallengesController {
       return result;
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
-      throw new ServiceUnavailableException('The Java interpreter could not be reached.');
+      throw new ServiceUnavailableException('The local code interpreter could not be reached.');
     }
   }
 
@@ -98,20 +99,23 @@ export class ChallengesController {
     try {
       await fetch(`${url}/sessions/${encodeURIComponent(sessionId)}?ownerId=${encodeURIComponent(request.user.id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5_000) });
       return { ended: true };
-    } catch { throw new ServiceUnavailableException('The Java interpreter could not be reached.'); }
+    } catch { throw new ServiceUnavailableException('The local code interpreter could not be reached.'); }
   }
 
   @Get()
-  async list(@Req() request: Request & { user: UserAccount }) {
-    const [profile] = await this.db.query('SELECT user_id FROM StudentProfiles WHERE user_id = ? LIMIT 1', [request.user.id]);
-    if (!profile) return [];
-    return this.db.query(`SELECT challenge.id, challenge.title, challenge.statement, challenge.difficulty,
+  async list(@Req() request: Request & { user: UserAccount }, @Query('language') language = 'java') {
+    if (!['java', 'python', 'csharp', 'all'].includes(language)) throw new BadRequestException('Choose Java, Python, C#, or all languages.');
+    const challenges = await this.db.query(`SELECT challenge.id, challenge.language, challenge.title, challenge.statement, challenge.difficulty,
       challenge.starter_code AS starterCode, challenge.sample_input AS sampleInput,
       challenge.sample_output AS sampleOutput, challenge.sequence,
       IF(completion.id IS NULL, 0, 1) AS completed
       FROM CodingChallenges challenge
       LEFT JOIN StudentChallengeCompletions completion ON completion.challenge_id = challenge.id AND completion.student_user_id = ?
-      WHERE challenge.status = ? ORDER BY challenge.sequence`, [request.user.id, 'published']);
+      WHERE challenge.status = ? AND (? = 'all' OR challenge.language = ?) ORDER BY challenge.language, challenge.sequence`, [request.user.id, 'published', language, language]);
+    return challenges.map((challenge: { completed: number | string | boolean }) => ({
+      ...challenge,
+      completed: Number(challenge.completed) === 1,
+    }));
   }
 
   @Post(':id/submissions')
@@ -119,17 +123,17 @@ export class ChallengesController {
   async submit(@Req() request: Request & { user: UserAccount }, @Param('id') id: string, @Body() body: { code?: string; input?: string }) {
     const [profile] = await this.db.query('SELECT user_id FROM StudentProfiles WHERE user_id = ? LIMIT 1', [request.user.id]);
     if (!profile) throw new ForbiddenException('A learner profile is required.');
-    const [challenge] = await this.db.query('SELECT id FROM CodingChallenges WHERE id = ? AND status = ?', [id, 'published']);
+    const [challenge] = await this.db.query('SELECT id, language FROM CodingChallenges WHERE id = ? AND status = ?', [id, 'published']);
     if (!challenge) throw new NotFoundException('Challenge not found.');
     if (typeof body.code !== 'string' || body.code.length > 50_000) throw new BadRequestException('Provide source code under 50,000 characters.');
     if (typeof body.input !== 'string' || body.input.length > 10_000) throw new BadRequestException('Provide standard input under 10,000 characters.');
     const runnerUrl = this.config.get<string>('JAVA_RUNNER_URL'); const runnerToken = this.config.get<string>('JAVA_RUNNER_TOKEN');
-    if (!runnerUrl || !runnerToken) throw new ServiceUnavailableException('The local Java interpreter is not configured.');
+    if (!runnerUrl || !runnerToken) throw new ServiceUnavailableException('The local code interpreter is not configured.');
     const cases = await this.db.query('SELECT input_data AS input, expected_output AS expected FROM ChallengeTestCases WHERE challenge_id = ? ORDER BY is_sample DESC', [id]);
     try {
       const response = await fetch(`${runnerUrl.replace(/\/$/, '')}/evaluate`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${runnerToken}` },
-        body: JSON.stringify({ code: body.code, customInput: body.input, cases }), signal: AbortSignal.timeout(12_000),
+        body: JSON.stringify({ language: challenge.language, code: body.code, customInput: body.input, cases }), signal: AbortSignal.timeout(12_000),
       });
       if (!response.ok) throw new Error('The interpreter rejected the request.');
       const result = await response.json() as { output?: string; checks?: boolean[]; error?: string };
@@ -152,7 +156,7 @@ export class ChallengesController {
       }
       return { status: 'failed', completed: false, pointsAwarded: 0, message: `${passed} of ${total} checks passed.`, output: result.output ?? '', passed, total };
     } catch {
-      throw new ServiceUnavailableException('The Java interpreter could not be reached. Restart the app with npm run dev.');
+      throw new ServiceUnavailableException('The local code interpreter could not be reached. Restart the app with npm run dev.');
     }
   }
 }

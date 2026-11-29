@@ -48,9 +48,16 @@ export class LearningService {
     if (!version) throw new NotFoundException('Lesson not found.');
     const [attachment] = await this.dataSource.query(`SELECT original_file_name AS fileName FROM \`TeacherLessonSubmissions\`
       WHERE published_lesson_id = ? AND status = 'approved' LIMIT 1`, [lesson.id]);
+    const [nextLesson] = await this.dataSource.query(`SELECT next_lesson.id, next_lesson.title FROM \`Lessons\` next_lesson
+      INNER JOIN \`CourseModules\` next_module ON next_module.id = next_lesson.module_id
+      WHERE next_lesson.status = 'published' AND next_module.status = 'published'
+        AND EXISTS (SELECT 1 FROM \`LessonVersions\` next_version WHERE next_version.lesson_id = next_lesson.id AND next_version.status = 'published')
+        AND (next_module.sequence > ? OR (next_module.sequence = ? AND next_lesson.sequence > ?))
+      ORDER BY next_module.sequence ASC, next_lesson.sequence ASC LIMIT 1`, [lesson.module.sequence, lesson.module.sequence, lesson.sequence]);
     return {
       id: lesson.id, title: lesson.title, module: { id: lesson.module.id, title: lesson.module.title }, version,
       attachment: attachment ? { fileName: attachment.fileName, url: `/lessons/${lesson.id}/file` } : null,
+      nextLesson: nextLesson ? { id: nextLesson.id, title: nextLesson.title } : null,
     };
   }
 
@@ -83,17 +90,23 @@ export class LearningService {
     const rows = await this.completions.find({ where: { studentUserId: userId }, relations: { lessonVersion: { lesson: { module: true } } }, order: { completedAt: 'DESC' } });
     const [lessonStats] = await this.dataSource.query('SELECT COUNT(DISTINCT lesson.id) AS total FROM `LessonCompletions` completion INNER JOIN `LessonVersions` version ON version.id = completion.lesson_version_id INNER JOIN `Lessons` lesson ON lesson.id = version.lesson_id WHERE completion.student_user_id = ?', [userId]);
     const [challengeStats] = await this.dataSource.query('SELECT COUNT(*) AS total FROM `StudentChallengeCompletions` WHERE student_user_id = ?', [userId]);
+    const [availableLessons] = await this.dataSource.query("SELECT COUNT(DISTINCT lesson.id) AS total FROM `Lessons` lesson INNER JOIN `CourseModules` module ON module.id = lesson.module_id INNER JOIN `LessonVersions` version ON version.lesson_id = lesson.id WHERE lesson.status = 'published' AND module.status = 'published' AND version.status = 'published'");
+    const [availableChallenges] = await this.dataSource.query("SELECT COUNT(*) AS total FROM `CodingChallenges` WHERE status = 'published'");
     const [points] = await this.dataSource.query('SELECT COALESCE(SUM(points_delta),0) AS total FROM `PointLedgerEntries` WHERE student_user_id = ?', [userId]);
     const challenges = await this.dataSource.query('SELECT challenge.id, challenge.title, completion.completed_at AS completedAt FROM `StudentChallengeCompletions` completion INNER JOIN `CodingChallenges` challenge ON challenge.id = completion.challenge_id WHERE completion.student_user_id = ? ORDER BY completion.completed_at DESC', [userId]);
     const total = Number(lessonStats?.total ?? 0);
+    const availableLessonCount = Number(availableLessons?.total ?? 0);
+    const availableChallengeCount = Number(availableChallenges?.total ?? 0);
     const totalPoints = Number(points?.total ?? 0);
-    const level = Math.floor(totalPoints / 100) + 1;
+    const expLevel = Math.floor(totalPoints / 100) + 1;
+    const lessonsComplete = availableLessonCount > 0 && total >= availableLessonCount;
+    const level = expLevel + (lessonsComplete ? 1 : 0);
     const currentLevelExp = totalPoints % 100;
     return {
       completedLessons: rows.map((row) => ({ lessonId: row.lessonVersion.lesson.id, lessonTitle: row.lessonVersion.lesson.title, moduleTitle: row.lessonVersion.lesson.module.title, version: row.lessonVersion.versionNumber, completedAt: row.completedAt })),
       completedChallenges: challenges,
-      total, completedChallengeCount: Number(challengeStats?.total ?? 0), totalPoints,
-      level, currentLevelExp, nextLevelExp: 100, expToNextLevel: 100 - currentLevelExp,
+      total, availableLessonCount, completedChallengeCount: Number(challengeStats?.total ?? 0), availableChallengeCount, totalPoints,
+      level, lessonsComplete, currentLevelExp, nextLevelExp: 100, expToNextLevel: 100 - currentLevelExp,
       levelProgressPercent: currentLevelExp,
     };
   }
@@ -121,6 +134,28 @@ export class LearningService {
       await manager.getRepository(Lesson).save(lesson);
       await manager.getRepository(LessonVersion).save(version);
       return { id: version.id, lessonId: lesson.id, versionNumber: version.versionNumber, status: version.status, publishedAt: version.publishedAt };
+    });
+  }
+  async unpublishLesson(lessonId: string) {
+    const lesson = await this.lessons.findOneBy({ id: lessonId });
+    if (!lesson) throw new NotFoundException('Lesson not found.');
+    if (lesson.status !== 'published') throw new ConflictException('This lesson is already unpublished.');
+    lesson.status = 'draft';
+    await this.lessons.save(lesson);
+    return { id: lesson.id, status: lesson.status };
+  }
+  async republishLesson(lessonId: string) {
+    return this.dataSource.transaction(async (manager) => {
+      const [lesson] = await manager.query(`SELECT lesson.id, lesson.status, module.status AS moduleStatus
+        FROM Lessons lesson INNER JOIN CourseModules module ON module.id = lesson.module_id
+        WHERE lesson.id = ? FOR UPDATE`, [lessonId]);
+      if (!lesson) throw new NotFoundException('Lesson not found.');
+      if (lesson.status === 'published') throw new ConflictException('This lesson is already published.');
+      if (lesson.moduleStatus !== 'published') throw new ConflictException('Publish the lesson module before republishing this lesson.');
+      const [version] = await manager.query("SELECT id FROM LessonVersions WHERE lesson_id = ? AND status = 'published' LIMIT 1", [lessonId]);
+      if (!version) throw new ConflictException('This lesson has no published version to restore.');
+      await manager.query("UPDATE Lessons SET status = 'published' WHERE id = ?", [lessonId]);
+      return { id: lessonId, status: 'published' };
     });
   }
   async publishModule(moduleId: string) {

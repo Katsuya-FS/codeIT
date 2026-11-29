@@ -119,14 +119,14 @@ export class ClassroomsService {
     if (!challenge) throw new NotFoundException('Published challenge not found.');
     const id = randomUUID();
     await this.db.query('INSERT INTO ClassroomActivities (`id`,`classroom_id`,`challenge_id`,`created_by_user_id`) VALUES (?,?,?,?)', [id, classroomId, challengeId, teacher.id]);
-    const [activity] = await this.db.query('SELECT activity.id, activity.created_at AS createdAt, challenge.id AS challengeId, challenge.title, challenge.difficulty FROM ClassroomActivities activity INNER JOIN CodingChallenges challenge ON challenge.id = activity.challenge_id WHERE activity.id = ?', [id]);
+    const [activity] = await this.db.query('SELECT activity.id, activity.created_at AS createdAt, challenge.id AS challengeId, challenge.language, challenge.title, challenge.difficulty FROM ClassroomActivities activity INNER JOIN CodingChallenges challenge ON challenge.id = activity.challenge_id WHERE activity.id = ?', [id]);
     return activity;
   }
 
   private async getActivities(classroomId: string, byMembership = false) {
     const membershipJoin = byMembership ? 'INNER JOIN ClassroomMemberships membership ON membership.classroom_id = activity.classroom_id' : '';
     const clause = byMembership ? "membership.id = ? AND membership.status = 'active'" : 'activity.classroom_id = ?';
-    const sql = `SELECT activity.id, activity.created_at AS assignedAt, challenge.id AS challengeId, challenge.title, challenge.difficulty
+    const sql = `SELECT activity.id, activity.created_at AS assignedAt, challenge.id AS challengeId, challenge.language, challenge.title, challenge.difficulty
       FROM ClassroomActivities activity ${membershipJoin} INNER JOIN CodingChallenges challenge ON challenge.id = activity.challenge_id
       WHERE ${clause} ORDER BY activity.created_at DESC`;
     return this.db.query(sql, [classroomId]);

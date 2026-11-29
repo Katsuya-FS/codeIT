@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { createInteractiveProgram, evaluateJavaSubmission, interpretJavaSubset } from './java-subset.mjs';
+import { createInteractiveCodeProgram, evaluateCodeSubmission, interpretCode } from './polyglot-subsets.mjs';
 
 const directory = dirname(fileURLToPath(import.meta.url));
 try { process.loadEnvFile(resolve(directory, '../.env')); } catch { /* The API reports an unavailable runner when local settings are absent. */ }
@@ -64,24 +64,25 @@ function advance(session, suppliedInput) {
 }
 
 const server = createServer(async (request, response) => {
-  if (request.method === 'GET' && request.url === '/health') return send(response, 200, { status: 'ready', interpreter: 'java-learning-subset-v1' });
+  if (request.method === 'GET' && request.url === '/health') return send(response, 200, { status: 'ready', interpreters: ['java-learning-subset-v1', 'python-learning-subset-v1', 'csharp-learning-subset-v1'] });
   if (!authorized(request)) return send(response, 401, { message: 'Unauthorized.' });
   try {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
     if (request.method === 'POST' && url.pathname === '/run') {
       const payload = await readJson(request);
-      return send(response, 200, { output: interpretJavaSubset(payload.code, payload.input ?? '') });
+      return send(response, 200, { output: interpretCode(payload.language ?? 'java', payload.code, payload.input ?? '') });
     }
     if (request.method === 'POST' && url.pathname === '/evaluate') {
       const payload = await readJson(request);
-      return send(response, 200, evaluateJavaSubmission(payload.code, payload.customInput, payload.cases));
+      return send(response, 200, evaluateCodeSubmission(payload.language ?? 'java', payload.code, payload.customInput, payload.cases));
     }
     if (request.method === 'POST' && url.pathname === '/sessions') {
       pruneSessions();
       if (sessions.size >= 100) return send(response, 429, { message: 'Too many interactive sessions are active. Try again shortly.' });
       const payload = await readJson(request);
       if (typeof payload.ownerId !== 'string' || payload.ownerId.length > 80) return send(response, 400, { message: 'Session owner is invalid.' });
-      const session = { id: randomUUID(), ownerId: payload.ownerId, program: createInteractiveProgram(payload.code), events: [], nextEvent: 1, lastActivity: Date.now(), waitingForInput: false, finished: false };
+      const language = payload.language ?? 'java';
+      const session = { id: randomUUID(), ownerId: payload.ownerId, program: createInteractiveCodeProgram(language, payload.code), events: [], nextEvent: 1, lastActivity: Date.now(), waitingForInput: false, finished: false };
       sessions.set(session.id, session); advance(session);
       return send(response, 201, { sessionId: session.id });
     }
