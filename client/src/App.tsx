@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   Link,
   Navigate,
@@ -21,7 +27,6 @@ import {
   ChevronDown,
   CircleHelp,
   Code2,
-  Flame,
   GraduationCap,
   LoaderCircle,
   LockKeyhole,
@@ -88,7 +93,7 @@ function App() {
             <Braces size={20} />
           </span>
           <span>
-            code<span className="brand-accent">it</span>
+            code<span className="brand-accent">IT</span>
           </span>
         </Link>
         <nav className="main-nav">
@@ -393,7 +398,9 @@ function AuthPage({
         },
         result.accessToken,
       );
-      navigate(["Admin", "Super Admin"].includes(result.user.role) ? "/admin" : "/");
+      navigate(
+        ["Admin", "Super Admin"].includes(result.user.role) ? "/admin" : "/",
+      );
     } catch {
       setFormError(
         "Could not reach CodeIT. Start the API with npm run dev, then try again.",
@@ -412,7 +419,7 @@ function AuthPage({
         <h1>{isRegister ? "Start building" : "Welcome back"}</h1>
         <p className="auth-subtitle">
           {isRegister
-            ? "Create your account and begin your Java journey."
+            ? "Create your account and start learning Java, Python, or C#."
             : "Sign in and pick up where you left off."}
         </p>
         <form className="auth-form" onSubmit={submit} noValidate>
@@ -773,25 +780,16 @@ function Dashboard({
                 year: "numeric",
               })
               .toUpperCase()}{" "}
-            <span className="eyebrow-dot" /> JAVA FOUNDATIONS
+            <span className="eyebrow-dot" /> CODEIT LEARNING
           </p>
           <h1>
             {user
               ? `Good to see you, ${user.displayName.split(" ")[0]}.`
-              : "Make your next idea compile."}
+              : "Learn programming by building step by step."}
           </h1>
           <p className="welcome-subtitle">
-            Small steps. Real skills. One line of code at a time.
+            Continue with lessons and coding practice in Java, Python, and C#.
           </p>
-        </div>
-        <div className="streak-pill">
-          <span className="streak-icon">
-            <Flame size={17} fill="currentColor" />
-          </span>
-          <span>
-            <strong>0 day streak</strong>
-            <small>Start a learning streak</small>
-          </span>
         </div>
       </div>
       <section id="practice" className="stats-grid">
@@ -799,7 +797,7 @@ function Dashboard({
           icon={<Trophy />}
           label="POINTS EARNED"
           value={String(totalPoints)}
-          detail="5 points per completion"
+          detail="Across lessons, challenges, and quizzes"
           color="gold"
         />
         <Stat
@@ -815,13 +813,6 @@ function Dashboard({
           value={`${completedChallengeCount}/${availableChallengeCount}`}
           detail="Problems solved"
           color="green"
-        />
-        <Stat
-          icon={<Flame />}
-          label="DAY STREAK"
-          value="0"
-          detail="Come back tomorrow"
-          color="orange"
         />
       </section>
       <section className="lower-grid">
@@ -900,10 +891,10 @@ function Dashboard({
                 <span className="difficulty">
                   <i /> BEGINNER
                 </span>
-                <span>5 CHALLENGES</span>
+                <span>JAVA · PYTHON · C#</span>
               </div>
-              <h3>Hello, Java!</h3>
-              <p>Practice Java with a code editor and starter challenges.</p>
+              <h3>Practice with a challenge</h3>
+              <p>Choose a language track, write code, and check your solution.</p>
               <Link className="challenge-button" to="/challenges">
                 Explore challenges <ArrowRight size={15} />
               </Link>
@@ -926,7 +917,7 @@ function Dashboard({
       {user?.role === "Student" && (
         <section className="student-level-card panel">
           <div>
-            <p className="eyebrow">YOUR JAVA JOURNEY</p>
+            <p className="eyebrow">YOUR LEARNING PROGRESS</p>
             <strong>Level {level}</strong>
             <span>{levelProgress} / 100 EXP to next level</span>
           </div>
@@ -942,16 +933,13 @@ function Dashboard({
         <div className="continue-copy">
           <div className="lesson-meta">
             <span className="lesson-tag">
-              <span className="live-dot" /> YOUR NEXT LESSON
+              <span className="live-dot" /> CONTINUE LEARNING
             </span>
-            <span className="lesson-time">8 MIN</span>
           </div>
           <h2>
-            Meet the Gamified Learning
-            <br />
-            environment
+            Choose your next lesson
           </h2>
-          <p>Get your tools ready and write your first line of Java.</p>
+          <p>Open your curriculum and continue with an available lesson.</p>
           <div className="lesson-progress">
             <span>
               OVERALL PROGRESS · {completedActivities}/{availableActivities}{" "}
@@ -974,53 +962,6 @@ function Dashboard({
           >
             Continue learning <ArrowRight size={16} />
           </button>
-        </div>
-        <div className="code-art" aria-hidden="true">
-          <div className="code-window">
-            <div className="window-top">
-              <span />
-              <span />
-              <span />
-              <small>Welcome.java</small>
-            </div>
-            <div className="code-lines">
-              <div>
-                <i>1</i>
-                <code>
-                  <em>public class</em> <b>Welcome</b> {"{"}
-                </code>
-              </div>
-              <div>
-                <i>2</i>
-                <code>
-                  {" "}
-                  <em>public static void</em> main(String[] args) {"{"}
-                </code>
-              </div>
-              <div>
-                <i>3</i>
-                <code>
-                  {" "}
-                  System.out.println(<strong>"Hello, world!"</strong>);
-                </code>
-              </div>
-              <div>
-                <i>4</i>
-                <code> {"}"}</code>
-              </div>
-              <div>
-                <i>5</i>
-                <code>{"}"}</code>
-              </div>
-            </div>
-            <div className="terminal-line">
-              <span>›</span> javac Welcome.java <Check size={13} />
-            </div>
-          </div>
-          <div className="code-orbit orbit-one" />
-          <div className="code-orbit orbit-two" />
-          <span className="art-brace brace-left">{"{"}</span>
-          <span className="art-brace brace-right">{"}"}</span>
         </div>
       </section>
       {accessToken && <LearningCatalog token={accessToken} />}
@@ -1236,7 +1177,10 @@ function AdminPage({
   }
   async function updateAccountRole(account: AdminAccount) {
     const roleName = roleDrafts[account.id] ?? account.roleName;
-    if (["Admin", "Super Admin"].includes(account.roleName) || roleName === account.roleName)
+    if (
+      ["Admin", "Super Admin"].includes(account.roleName) ||
+      roleName === account.roleName
+    )
       return;
     setRoleBusy(account.id);
     setError("");
@@ -1373,12 +1317,16 @@ function AdminPage({
       setLessonsBusy(false);
     }
   }
-  async function loadChallenges(page: number, search: string, language = challengeLanguage) {
+  async function loadChallenges(
+    page: number,
+    search: string,
+    language = challengeLanguage,
+  ) {
     setChallengesBusy(true);
     setError("");
     try {
       const result = await getAdminData<AdminPageResult<AdminChallenge>>(
-        `/admin/dashboard/challenges?${new URLSearchParams({page:String(page),limit:String(ADMIN_PAGE_SIZE),search:search.trim(),language}).toString()}`,
+        `/admin/dashboard/challenges?${new URLSearchParams({ page: String(page), limit: String(ADMIN_PAGE_SIZE), search: search.trim(), language }).toString()}`,
       );
       setChallenges(result);
       setChallengePage(result.page);
@@ -1523,14 +1471,17 @@ function AdminPage({
       <main className="admin-page">
         <div className="panel admin-message">
           <h1>Admin sign-in required</h1>
-          <p>Sign in with an Admin or Super Admin account to view this dashboard.</p>
+          <p>
+            Sign in with an Admin or Super Admin account to view this dashboard.
+          </p>
           <Link className="button button-primary" to="/login">
             Sign in <ArrowRight size={15} />
           </Link>
         </div>
       </main>
     );
-  if (!["Admin", "Super Admin"].includes(user.role)) return <Navigate to="/" replace />;
+  if (!["Admin", "Super Admin"].includes(user.role))
+    return <Navigate to="/" replace />;
   if (!loaded)
     return (
       <main className="admin-page">
@@ -1799,7 +1750,8 @@ function AdminPage({
               <option value="all">All roles</option>
               <option value="Student">Students</option>
               <option value="Teacher">Teachers</option>
-              <option value="Admin">Admins</option><option value="Super Admin">Super Admins</option>
+              <option value="Admin">Admins</option>
+              <option value="Super Admin">Super Admins</option>
             </select>
             <button className="button button-primary" type="submit">
               Search
@@ -1904,8 +1856,20 @@ function AdminPage({
                   aria-label="Search lessons"
                 />
               </label>
-              <select aria-label="Filter learning content by programming language" value={lessonLanguage} onChange={(event) => { const language = event.target.value; setLessonLanguage(language); void loadLessons(1, lessonSearch, lessonStatus, language); }}>
-                <option value="all">All languages</option><option value="java">Java</option><option value="csharp">C#</option><option value="python">Python</option><option value="other">Other</option>
+              <select
+                aria-label="Filter learning content by programming language"
+                value={lessonLanguage}
+                onChange={(event) => {
+                  const language = event.target.value;
+                  setLessonLanguage(language);
+                  void loadLessons(1, lessonSearch, lessonStatus, language);
+                }}
+              >
+                <option value="all">All languages</option>
+                <option value="java">Java</option>
+                <option value="csharp">C#</option>
+                <option value="python">Python</option>
+                <option value="other">Other</option>
               </select>
               <select
                 aria-label="Filter lesson publication status"
@@ -2012,8 +1976,19 @@ function AdminPage({
                   aria-label="Search published challenges"
                 />
               </label>
-              <select aria-label="Filter published challenges by programming language" value={challengeLanguage} onChange={(event) => { const language = event.target.value; setChallengeLanguage(language); void loadChallenges(1, challengeSearch, language); }}>
-                <option value="all">All languages</option><option value="java">Java</option><option value="csharp">C#</option><option value="python">Python</option>
+              <select
+                aria-label="Filter published challenges by programming language"
+                value={challengeLanguage}
+                onChange={(event) => {
+                  const language = event.target.value;
+                  setChallengeLanguage(language);
+                  void loadChallenges(1, challengeSearch, language);
+                }}
+              >
+                <option value="all">All languages</option>
+                <option value="java">Java</option>
+                <option value="csharp">C#</option>
+                <option value="python">Python</option>
               </select>
               <button className="button button-primary" type="submit">
                 Search
@@ -2120,12 +2095,23 @@ type PublishedLesson = {
 function CodeItSupport({ token }: { token: string | null }) {
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState<Array<{ role: "user" | "assistant"; text: string; sources?: Array<{type:string;title:string;url:string}> }>>([
-    { role: "assistant", text: "Hi! I can help you find information in CodeIT lessons and challenges. What are you working on?" },
+  const [messages, setMessages] = useState<
+    Array<{
+      role: "user" | "assistant";
+      text: string;
+      sources?: Array<{ type: string; title: string; url: string }>;
+    }>
+  >([
+    {
+      role: "assistant",
+      text: "Hi! I can help you find information in CodeIT lessons and challenges. What are you working on?",
+    },
   ]);
   const [busy, setBusy] = useState(false);
   const endOfMessages = useRef<HTMLDivElement>(null);
-  useEffect(() => { endOfMessages.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, busy, open]);
+  useEffect(() => {
+    endOfMessages.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, busy, open]);
 
   async function ask(event: FormEvent) {
     event.preventDefault();
@@ -2135,14 +2121,142 @@ function CodeItSupport({ token }: { token: string | null }) {
     setQuestion("");
     setBusy(true);
     try {
-      const response = await apiFetch("/support/chat", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({message:prompt}) });
-      const payload = await response.json().catch(()=>({})) as {answer?:string;sources?:Array<{type:string;title:string;url:string}>;message?:string};
-      if (!response.ok) throw new Error(payload.message || "AI support is temporarily unavailable. Please try again later.");
-      setMessages((current) => [...current, { role:"assistant", text:payload.answer || "I couldn’t find an answer in CodeIT content.", sources:payload.sources ?? [] }]);
-    } catch (error) { setMessages((current) => [...current, { role:"assistant", text:error instanceof Error ? error.message : "AI support is temporarily unavailable. Please try again later." }]); }
-    finally { setBusy(false); }
+      const response = await apiFetch("/support/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: prompt }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        answer?: string;
+        sources?: Array<{ type: string; title: string; url: string }>;
+        message?: string;
+      };
+      if (!response.ok)
+        throw new Error(
+          payload.message ||
+            "AI support is temporarily unavailable. Please try again later.",
+        );
+      setMessages((current) => [
+        ...current,
+        {
+          role: "assistant",
+          text:
+            payload.answer || "I couldn’t find an answer in CodeIT content.",
+          sources: payload.sources ?? [],
+        },
+      ]);
+    } catch (error) {
+      setMessages((current) => [
+        ...current,
+        {
+          role: "assistant",
+          text:
+            error instanceof Error
+              ? error.message
+              : "AI support is temporarily unavailable. Please try again later.",
+        },
+      ]);
+    } finally {
+      setBusy(false);
+    }
   }
-  return <aside className="codeit-support">{open && <section className="codeit-support-panel" aria-label="CodeIT support conversation"><header><div className="support-agent-mark"><MessageCircle size={17}/></div><div className="support-agent-title"><strong>CodeIT Support</strong><small>Answers from lessons and challenges</small></div><button type="button" onClick={()=>setOpen(false)} aria-label="Close chat"><X size={17}/></button></header><div className="codeit-support-messages" aria-live="polite">{messages.map((message,index)=><div key={`${index}-${message.role}`} className={`support-message support-message-${message.role}`}><span>{message.role === "assistant" ? "CodeIT Support" : "You"}</span><p>{message.text}</p>{message.sources?.length ? <div className="support-source-links">{message.sources.map((source,sourceIndex)=><Link key={`${source.title}-${sourceIndex}`} to={source.url}>{source.type === "lesson" ? <BookOpen size={12}/> : source.type === "challenge" ? <Code2 size={12}/> : <CircleHelp size={12}/>} {source.title}</Link>)}</div> : null}</div>)}{busy && <div className="support-message support-message-assistant"><span>CodeIT Support</span><p className="support-typing"><i/><i/><i/> Searching CodeIT resources…</p></div>}<div ref={endOfMessages}/></div><form onSubmit={(event)=>void ask(event)}><input maxLength={1000} value={question} onChange={(event)=>setQuestion(event.target.value)} placeholder="Write a message…" aria-label="Your message"/><button className="support-send-button" disabled={busy||!question.trim()} aria-label="Send message"><ArrowRight size={17}/></button></form><small className="support-grounding-note">Replies are based only on CodeIT content.</small></section>}<button className="codeit-support-toggle" onClick={()=>setOpen(!open)} aria-expanded={open}><MessageCircle size={18}/>{open?"Close chat":"Support"}</button></aside>;
+  return (
+    <aside className="codeit-support">
+      {open && (
+        <section
+          className="codeit-support-panel"
+          aria-label="CodeIT support conversation"
+        >
+          <header>
+            <div className="support-agent-mark">
+              <MessageCircle size={17} />
+            </div>
+            <div className="support-agent-title">
+              <strong>CodeIT Support</strong>
+              <small>Answers from lessons and challenges</small>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close chat"
+            >
+              <X size={17} />
+            </button>
+          </header>
+          <div className="codeit-support-messages" aria-live="polite">
+            {messages.map((message, index) => (
+              <div
+                key={`${index}-${message.role}`}
+                className={`support-message support-message-${message.role}`}
+              >
+                <span>
+                  {message.role === "assistant" ? "CodeIT Support" : "You"}
+                </span>
+                <p>{message.text}</p>
+                {message.sources?.length ? (
+                  <div className="support-source-links">
+                    {message.sources.map((source, sourceIndex) => (
+                      <Link
+                        key={`${source.title}-${sourceIndex}`}
+                        to={source.url}
+                      >
+                        {source.type === "lesson" ? (
+                          <BookOpen size={12} />
+                        ) : source.type === "challenge" ? (
+                          <Code2 size={12} />
+                        ) : (
+                          <CircleHelp size={12} />
+                        )}{" "}
+                        {source.title}
+                      </Link>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ))}
+            {busy && (
+              <div className="support-message support-message-assistant">
+                <span>CodeIT Support</span>
+                <p className="support-typing">
+                  <i />
+                  <i />
+                  <i /> Searching CodeIT resources…
+                </p>
+              </div>
+            )}
+            <div ref={endOfMessages} />
+          </div>
+          <form onSubmit={(event) => void ask(event)}>
+            <input
+              maxLength={1000}
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              placeholder="Write a message…"
+              aria-label="Your message"
+            />
+            <button
+              className="support-send-button"
+              disabled={busy || !question.trim()}
+              aria-label="Send message"
+            >
+              <ArrowRight size={17} />
+            </button>
+          </form>
+          <small className="support-grounding-note">
+            Replies are based only on CodeIT content.
+          </small>
+        </section>
+      )}
+      <button
+        className="codeit-support-toggle"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+      >
+        <MessageCircle size={18} />
+        {open ? "Close chat" : "Support"}
+      </button>
+    </aside>
+  );
 }
 type PublishedModule = {
   id: string;
@@ -2164,9 +2278,13 @@ function LearningCatalog({ token }: { token: string }) {
   const [modules, setModules] = useState<PublishedModule[]>([]);
   const [language, setLanguage] = useState(() => {
     const saved = sessionStorage.getItem("codeit-lesson-language");
-    return saved && ["all", "java", "csharp", "python"].includes(saved) ? saved : "all";
+    return saved && ["all", "java", "csharp", "python"].includes(saved)
+      ? saved
+      : "all";
   });
-  useEffect(() => { sessionStorage.setItem("codeit-lesson-language", language); }, [language]);
+  useEffect(() => {
+    sessionStorage.setItem("codeit-lesson-language", language);
+  }, [language]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     if (!token) return;
@@ -2178,7 +2296,9 @@ function LearningCatalog({ token }: { token: string }) {
       .finally(() => setLoaded(true));
   }, [token]);
   if (!loaded || !modules.length) return null;
-  const visibleModules = modules.filter((module) => language === "all" || module.language === language);
+  const visibleModules = modules.filter(
+    (module) => language === "all" || module.language === language,
+  );
   return (
     <section id="curriculum" className="catalog-card">
       <div className="panel-heading">
@@ -2188,10 +2308,32 @@ function LearningCatalog({ token }: { token: string }) {
         </div>
         <BookOpen size={20} color="#6985e1" />
       </div>
-      <div className="catalog-language-filter" role="group" aria-label="Filter lessons by programming language">
-        {[['all','All languages'],['java','Java'],['csharp','C#'],['python','Python']].map(([value,label]) => <button key={value} type="button" className={language === value ? "active" : ""} onClick={() => setLanguage(value)}>{label}</button>)}
+      <div
+        className="catalog-language-filter"
+        role="group"
+        aria-label="Filter lessons by programming language"
+      >
+        {[
+          ["all", "All languages"],
+          ["java", "Java"],
+          ["csharp", "C#"],
+          ["python", "Python"],
+        ].map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className={language === value ? "active" : ""}
+            onClick={() => setLanguage(value)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-      {!visibleModules.length && <p className="admin-empty">No lessons are available for this language yet.</p>}
+      {!visibleModules.length && (
+        <p className="admin-empty">
+          No lessons are available for this language yet.
+        </p>
+      )}
       {visibleModules.map((module) => (
         <div className="catalog-module" key={module.id}>
           <h3>{module.title}</h3>
@@ -2319,8 +2461,18 @@ function ClassroomLessonPostPanel({
     }
   }
   return (
-    <section className="classroom-lessons">
-      <h3>Post a lesson to this classroom</h3>
+    <section className="classroom-lessons teacher-tool-card">
+      <div className="teacher-tool-heading">
+        <div>
+          <p className="eyebrow">LESSON MATERIALS</p>
+          <h3>Classroom lessons</h3>
+          <p className="classroom-muted">
+            Upload a PDF for students in this classroom and manage posted lessons.
+          </p>
+        </div>
+        <BookOpen size={20} aria-hidden="true" />
+      </div>
+      <h4 className="teacher-tool-subheading">Post a lesson</h4>
       <form
         className="teacher-submission-form"
         onSubmit={(event) => void submit(event)}
@@ -2359,12 +2511,28 @@ function ClassroomLessonPostPanel({
         </label>
         <button
           className="button button-primary classroom-upload-button"
-          disabled={busy || !file || title.trim().length < 2 || description.trim().length < 10}
+          disabled={
+            busy ||
+            !file ||
+            title.trim().length < 2 ||
+            description.trim().length < 10
+          }
         >
-          {busy ? <><LoaderCircle className="upload-button-spinner" size={17}/> Uploading lesson…</> : <><Upload size={17}/> Upload lesson to classroom</>}
+          {busy ? (
+            <>
+              <LoaderCircle className="upload-button-spinner" size={17} />{" "}
+              Uploading lesson…
+            </>
+          ) : (
+            <>
+              <Upload size={17} /> Upload lesson to classroom
+            </>
+          )}
         </button>
       </form>
-      <h3>Classroom lessons</h3>
+      <h4 className="teacher-tool-subheading teacher-posted-heading">
+        Posted lessons
+      </h4>
       {posts.map((post) => (
         <article className="classroom-lesson-row" key={post.id}>
           <div>
@@ -2676,10 +2844,20 @@ function TeacherClassroomQuizzes({
     }
   }
   return (
-    <section className="classroom-quiz-panel">
-      <h3>
+    <section className="classroom-quiz-panel teacher-tool-card">
+      <div className="teacher-tool-heading">
+        <div>
+          <p className="eyebrow">ASSESSMENTS</p>
+          <h3>Classroom quizzes</h3>
+          <p className="classroom-muted">
+            Create multiple choice quizzes and review student results.
+          </p>
+        </div>
+        <CircleHelp size={20} aria-hidden="true" />
+      </div>
+      <h4 className="teacher-tool-subheading">
         {editingId ? "Edit classroom quiz" : "Create a multiple choice quiz"}
-      </h3>
+      </h4>
       <form className="quiz-builder" onSubmit={(event) => void saveQuiz(event)}>
         <label>
           Quiz title
@@ -2856,7 +3034,9 @@ function TeacherClassroomQuizzes({
           )}
         </div>
       </form>
-      <h3>Quizzes in this classroom</h3>
+      <h4 className="teacher-tool-subheading teacher-posted-heading">
+        Posted quizzes
+      </h4>
       {quizzes.map((quiz) => (
         <article className="classroom-quiz-row" key={quiz.id}>
           <div>
@@ -3570,26 +3750,123 @@ function ClassroomPage({
             )}
           </aside>
           {selectedClass && (
-            <section className="classroom-detail panel">
-              <div className="panel-heading">
-                <div>
-                  <p className="eyebrow">CLASSROOM</p>
-                  <h2>{selectedClass.name}</h2>
+            <div className="teacher-classroom-workspace">
+              <section className="classroom-detail panel">
+                <div className="panel-heading">
+                  <div>
+                    <p className="eyebrow">CLASSROOM MANAGEMENT</p>
+                    <h2>{selectedClass.name}</h2>
+                  </div>
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(selectedClass.joinCode);
+                      setNotice("Join code copied.");
+                    }}
+                  >
+                    Copy join code
+                  </button>
                 </div>
-                <button
-                  className="text-button"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(selectedClass.joinCode);
-                    setNotice("Join code copied.");
-                  }}
-                >
-                  Copy join code
-                </button>
-              </div>
-              <div className="join-code-card">
-                <span>STUDENT JOIN CODE</span>
-                <strong>{selectedClass.joinCode}</strong>
-              </div>
+                <div className="join-code-card">
+                  <span>STUDENT JOIN CODE</span>
+                  <strong>{selectedClass.joinCode}</strong>
+                </div>
+                <h3>
+                  Join requests{" "}
+                  <small>{selectedClass.pendingRequests.length}</small>
+                </h3>
+                {selectedClass.pendingRequests.map((request) => (
+                  <div className="classroom-person" key={request.id}>
+                    <span>
+                      <strong>{request.displayName}</strong>
+                      <small>{request.email}</small>
+                    </span>
+                    <button
+                      className="button button-primary"
+                      disabled={busy}
+                      onClick={() => void decideRequest(request.id, "approve")}
+                    >
+                      Approve
+                    </button>
+                    <button
+                      className="button button-secondary"
+                      disabled={busy}
+                      onClick={() => void decideRequest(request.id, "reject")}
+                    >
+                      Reject
+                    </button>
+                  </div>
+                ))}
+                {!selectedClass.pendingRequests.length && (
+                  <p className="classroom-muted">No pending join requests.</p>
+                )}
+                <h3>
+                  Current students <small>{selectedClass.members.length}</small>
+                </h3>
+                {selectedClass.members.map((member) => (
+                  <div className="classroom-person" key={member.id}>
+                    <span>
+                      <Link
+                        className="classroom-profile-link"
+                        to={`/profiles/${member.id}`}
+                      >
+                        <strong>{member.displayName}</strong>
+                      </Link>
+                      <small>{member.email}</small>
+                    </span>
+                  </div>
+                ))}
+                {!selectedClass.members.length && (
+                  <p className="classroom-muted">
+                    Approved students appear here.
+                  </p>
+                )}
+                <h3>Assigned challenges</h3>
+                <form className="classroom-assign" onSubmit={assignChallenge}>
+                  <select
+                    required
+                    value={selectedChallenge}
+                    onChange={(event) => setSelectedChallenge(event.target.value)}
+                  >
+                    <option value="">Choose a published challenge</option>
+                    {challenges.map((challenge) => (
+                      <option key={challenge.id} value={challenge.id}>
+                        {challenge.title} ·{" "}
+                        {challenge.language === "csharp"
+                          ? "C#"
+                          : challenge.language === "python"
+                            ? "Python"
+                            : "Java"}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="button button-primary"
+                    disabled={busy || !selectedChallenge}
+                  >
+                    Assign
+                  </button>
+                </form>
+                {selectedClass.activities.map((activity) => (
+                  <div className="classroom-assignment" key={activity.id}>
+                    <Code2 size={16} />
+                    <span>
+                      <strong>{activity.title}</strong>
+                      <small>
+                        {activity.difficulty} ·{" "}
+                        {activity.language === "csharp"
+                          ? "C#"
+                          : activity.language === "python"
+                            ? "Python"
+                            : "Java"}
+                      </small>
+                    </span>
+                  </div>
+                ))}
+                {!selectedClass.activities.length && (
+                  <p className="classroom-muted">No challenges assigned yet.</p>
+                )}
+              </section>
               <ClassroomLessonPostPanel
                 classroomId={selectedClass.id}
                 setNotice={setNotice}
@@ -3598,102 +3875,7 @@ function ClassroomPage({
                 classroomId={selectedClass.id}
                 setNotice={setNotice}
               />
-              <h3>
-                Join requests{" "}
-                <small>{selectedClass.pendingRequests.length}</small>
-              </h3>
-              {selectedClass.pendingRequests.map((request) => (
-                <div className="classroom-person" key={request.id}>
-                  <span>
-                    <strong>{request.displayName}</strong>
-                    <small>{request.email}</small>
-                  </span>
-                  <button
-                    className="button button-primary"
-                    disabled={busy}
-                    onClick={() => void decideRequest(request.id, "approve")}
-                  >
-                    Approve
-                  </button>
-                  <button
-                    className="button button-secondary"
-                    disabled={busy}
-                    onClick={() => void decideRequest(request.id, "reject")}
-                  >
-                    Reject
-                  </button>
-                </div>
-              ))}
-              {!selectedClass.pendingRequests.length && (
-                <p className="classroom-muted">No pending join requests.</p>
-              )}
-              <h3>
-                Current students <small>{selectedClass.members.length}</small>
-              </h3>
-              {selectedClass.members.map((member) => (
-                <div className="classroom-person" key={member.id}>
-                  <span>
-                    <Link
-                      className="classroom-profile-link"
-                      to={`/profiles/${member.id}`}
-                    >
-                      <strong>{member.displayName}</strong>
-                    </Link>
-                    <small>{member.email}</small>
-                  </span>
-                </div>
-              ))}
-              {!selectedClass.members.length && (
-                <p className="classroom-muted">
-                  Approved students appear here.
-                </p>
-              )}
-              <h3>Assigned challenges</h3>
-              <form className="classroom-assign" onSubmit={assignChallenge}>
-                <select
-                  required
-                  value={selectedChallenge}
-                  onChange={(event) => setSelectedChallenge(event.target.value)}
-                >
-                  <option value="">Choose a published challenge</option>
-                  {challenges.map((challenge) => (
-                    <option key={challenge.id} value={challenge.id}>
-                      {challenge.title} ·{" "}
-                      {challenge.language === "csharp"
-                        ? "C#"
-                        : challenge.language === "python"
-                          ? "Python"
-                          : "Java"}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  className="button button-primary"
-                  disabled={busy || !selectedChallenge}
-                >
-                  Assign
-                </button>
-              </form>
-              {selectedClass.activities.map((activity) => (
-                <div className="classroom-assignment" key={activity.id}>
-                  <Code2 size={16} />
-                  <span>
-                    <strong>{activity.title}</strong>
-                    <small>
-                      {activity.difficulty} ·{" "}
-                      {activity.language === "csharp"
-                        ? "C#"
-                        : activity.language === "python"
-                          ? "Python"
-                          : "Java"}
-                    </small>
-                  </span>
-                </div>
-              ))}
-              {!selectedClass.activities.length && (
-                <p className="classroom-muted">No challenges assigned yet.</p>
-              )}
-            </section>
+            </div>
           )}
         </div>
       </main>
@@ -3980,7 +4162,9 @@ function TeacherLessonSubmissionPanel({
             accept="application/pdf,.pdf"
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
           />
-          <small>{file ? `Selected: ${file.name}` : "PDF only · up to 10 MiB"}</small>
+          <small>
+            {file ? `Selected: ${file.name}` : "PDF only · up to 10 MiB"}
+          </small>
         </label>
         <button
           className="button button-primary"
@@ -4537,13 +4721,22 @@ function ChallengePage({
                 </strong>
                 <span>Learning subset</span>
               </div>
-              <section className="ide-problem" aria-label="Read-only problem statement">
+              <section
+                className="ide-problem"
+                aria-label="Read-only problem statement"
+              >
                 <p className="eyebrow">PROBLEM · READ ONLY</p>
                 <h2>{selected.title}</h2>
                 <p>{selected.statement}</p>
                 <div className="ide-problem-examples">
-                  <div><strong>Example input</strong><pre>{selected.sampleInput || "(no input)"}</pre></div>
-                  <div><strong>Expected output</strong><pre>{selected.sampleOutput}</pre></div>
+                  <div>
+                    <strong>Example input</strong>
+                    <pre>{selected.sampleInput || "(no input)"}</pre>
+                  </div>
+                  <div>
+                    <strong>Expected output</strong>
+                    <pre>{selected.sampleOutput}</pre>
+                  </div>
                 </div>
               </section>
               <textarea
