@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -45,7 +46,24 @@ import {
 } from "lucide-react";
 
 type User = { id: string; displayName: string; email: string; role: string };
+type CompletionCelebration = {
+  activity: "lesson" | "challenge";
+  title: string;
+  points: number;
+  levelUp?: number;
+};
 const api = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
+
+async function fetchStudentLevel(): Promise<number | null> {
+  try {
+    const response = await apiFetch("/me/progress");
+    if (!response.ok) return null;
+    const progress = (await response.json()) as { level?: unknown };
+    return typeof progress.level === "number" ? progress.level : null;
+  } catch {
+    return null;
+  }
+}
 
 function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -53,6 +71,10 @@ function App() {
   const [sessionReady, setSessionReady] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const [celebration, setCelebration] = useState<CompletionCelebration | null>(
+    null,
+  );
+  const dismissCelebration = useCallback(() => setCelebration(null), []);
   useEffect(() => {
     void refreshSession()
       .then((session) => {
@@ -171,11 +193,23 @@ function App() {
         />
         <Route
           path="/lessons/:id"
-          element={<LessonPage token={accessToken} setNotice={setNotice} />}
+          element={
+            <LessonPage
+              token={accessToken}
+              setNotice={setNotice}
+              onCelebrate={setCelebration}
+            />
+          }
         />
         <Route
           path="/challenges"
-          element={<ChallengePage token={accessToken} setNotice={setNotice} />}
+          element={
+            <ChallengePage
+              token={accessToken}
+              setNotice={setNotice}
+              onCelebrate={setCelebration}
+            />
+          }
         />
         <Route
           path="/classrooms"
@@ -249,6 +283,12 @@ function App() {
           </button>
         </div>
       )}
+      {celebration && (
+        <CompletionPopup
+          celebration={celebration}
+          onDismiss={dismissCelebration}
+        />
+      )}
       <footer className="footer">
         <span>© 2026 CodeIT Learning</span>
         <span>
@@ -259,6 +299,56 @@ function App() {
         </a>
       </footer>
     </div>
+  );
+}
+
+function CompletionPopup({
+  celebration,
+  onDismiss,
+}: {
+  celebration: CompletionCelebration;
+  onDismiss: () => void;
+}) {
+  useEffect(() => {
+    const timer = window.setTimeout(onDismiss, 6500);
+    return () => window.clearTimeout(timer);
+  }, [celebration, onDismiss]);
+
+  const activityLabel = celebration.activity === "lesson" ? "LESSON" : "CHALLENGE";
+  const label = celebration.levelUp
+    ? `${activityLabel} COMPLETE · LEVEL UP`
+    : `${activityLabel} COMPLETE`;
+  return (
+    <aside
+      className={`completion-popup ${celebration.levelUp ? "level-up" : ""}`}
+      role="status"
+      aria-live="polite"
+      aria-label={`${label}: ${celebration.levelUp ? `Level ${celebration.levelUp}` : celebration.title}, ${celebration.points} EXP earned`}
+    >
+      <span className="completion-popup-icon" aria-hidden="true">
+        <Trophy size={22} />
+        <Sparkles className="completion-sparkle" size={14} />
+      </span>
+      <span className="completion-popup-copy">
+        <span className="completion-popup-label">{label}</span>
+        <strong>
+          {celebration.levelUp
+            ? `Level ${celebration.levelUp}!`
+            : celebration.title}
+        </strong>
+        <span>
+          {celebration.levelUp
+            ? `You leveled up after completing ${celebration.title}.`
+            : "Great work. Your learning progress just grew."}
+        </span>
+      </span>
+      <span className="completion-popup-reward">
+        <Sparkles size={15} />+{celebration.points} EXP
+      </span>
+      <button onClick={onDismiss} aria-label="Dismiss completion notification">
+        <X size={16} />
+      </button>
+    </aside>
   );
 }
 
@@ -4210,9 +4300,11 @@ function TeacherLessonSubmissionPanel({
 function LessonPage({
   token,
   setNotice,
+  onCelebrate,
 }: {
   token: string | null;
   setNotice: (message: string) => void;
+  onCelebrate: (celebration: CompletionCelebration) => void;
 }) {
   const { id } = useParams();
   const [lesson, setLesson] = useState<LessonDetail | null>(null);
@@ -4268,6 +4360,7 @@ function LessonPage({
     if (!token || !lesson) return;
     setBusy(true);
     try {
+      const previousLevel = await fetchStudentLevel();
       const response = await apiFetch(`/lessons/${lesson.id}/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -4276,11 +4369,22 @@ function LessonPage({
       if (!response.ok) throw new Error("Unable to save lesson progress.");
       const result = (await response.json()) as { pointsAwarded: number };
       setComplete(true);
-      setNotice(
-        result.pointsAwarded
-          ? "Lesson completed! You earned 5 points."
-          : "Lesson completed. Points for this lesson were already awarded.",
-      );
+      if (result.pointsAwarded > 0) {
+        const updatedLevel = await fetchStudentLevel();
+        setNotice("");
+        onCelebrate({
+          activity: "lesson",
+          title: lesson.title,
+          points: result.pointsAwarded,
+          ...(updatedLevel !== null &&
+          previousLevel !== null &&
+          updatedLevel > previousLevel
+            ? { levelUp: updatedLevel }
+            : {}),
+        });
+      } else {
+        setNotice("Lesson completed. Points for this lesson were already awarded.");
+      }
       window.dispatchEvent(new Event("codeit-progress-updated"));
     } catch (error) {
       setNotice(
@@ -4392,9 +4496,11 @@ type Challenge = {
 function ChallengePage({
   token,
   setNotice,
+  onCelebrate,
 }: {
   token: string | null;
   setNotice: (message: string) => void;
+  onCelebrate: (celebration: CompletionCelebration) => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedChallenge = searchParams.get("challenge");
@@ -4409,10 +4515,37 @@ function ChallengePage({
   const [output, setOutput] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [terminal, setTerminal] = useState("");
+  const terminalRef = useRef("");
   const [terminalInput, setTerminalInput] = useState("");
   const [waitingForInput, setWaitingForInput] = useState(false);
   const [waitingMethod, setWaitingMethod] = useState("next");
   const [interactiveRunning, setInteractiveRunning] = useState(false);
+  const [coachMessages, setCoachMessages] = useState<Array<{ role: "coach" | "you"; text: string; assessment?: { status: "passed" | "failed" | "unavailable"; passed: number; total: number } }>>([]);
+  const [coachQuestion, setCoachQuestion] = useState("");
+  const [coachBusy, setCoachBusy] = useState(false);
+  const coachChallengeRef = useRef<string | null>(null);
+  coachChallengeRef.current = selected?.id ?? null;
+  function appendTerminal(text: string) {
+    terminalRef.current = (terminalRef.current + text).slice(-10_000);
+    setTerminal(terminalRef.current);
+  }
+  async function askCoach(question = "", terminalSnapshot = terminalRef.current) {
+    if (!selected || !token || coachBusy) return;
+    const challengeId = selected.id;
+    setCoachBusy(true);
+    if (question) setCoachMessages((current) => [...current, { role: "you", text: question }]);
+    try {
+      const response = await apiFetch(`/challenges/${selected.id}/coach`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, terminalOutput: terminalSnapshot.slice(-10_000), conversation: coachMessages.slice(-10).map((entry) => `${entry.role === "you" ? "Learner" : "Coach"}: ${entry.text}`).join("\n").slice(-8_000), ...(question ? { question } : {}) }),
+      });
+      const body = await response.json() as { answer?: string; message?: string; assessment?: { status: "passed" | "failed" | "unavailable"; passed: number; total: number } };
+      if (!response.ok || !body.answer) throw new Error(body.message ?? "AI coaching is temporarily unavailable.");
+      if (coachChallengeRef.current === challengeId) setCoachMessages((current) => [...current, { role: "coach", text: body.answer!, assessment: body.assessment }]);
+    } catch (error) {
+      if (coachChallengeRef.current === challengeId) setCoachMessages((current) => [...current, { role: "coach", text: error instanceof Error ? error.message : "AI coaching is temporarily unavailable." }]);
+    } finally { if (coachChallengeRef.current === challengeId) setCoachBusy(false); }
+  }
   useEffect(() => {
     if (!token) return;
     void apiFetch(`/challenges?language=${encodeURIComponent(language)}`)
@@ -4457,25 +4590,18 @@ function ChallengePage({
           };
           for (const event of data.events) {
             cursor = event.id;
-            if (event.type === "output")
-              setTerminal((current) => current + (event.text ?? ""));
+            if (event.type === "output") appendTerminal(event.text ?? "");
             if (event.type === "input") {
               setWaitingForInput(true);
               setWaitingMethod(event.method ?? "next");
-              setTerminal(
-                (current) =>
-                  current +
-                  `\n› input required (${event.method === "nextInt" ? "whole number" : event.method === "nextLine" ? "line of text" : "text"})\n`,
-              );
+              appendTerminal(`\n? input required (${event.method === "nextInt" ? "whole number" : event.method === "nextLine" ? "line of text" : "text"})\n`);
             }
             if (event.type === "error")
-              setTerminal(
-                (current) =>
-                  current + `\nError: ${event.message ?? "Program stopped."}\n`,
-              );
+              appendTerminal(`\nError: ${event.message ?? "Program stopped."}\n`);
             if (event.type === "done" || event.type === "error") {
               setInteractiveRunning(false);
               setWaitingForInput(false);
+              void askCoach("", terminalRef.current);
             }
           }
           if (data.finished) {
@@ -4485,11 +4611,7 @@ function ChallengePage({
             return;
           }
         } catch (error) {
-          setTerminal(
-            (current) =>
-              current +
-              `\n${error instanceof Error ? error.message : "Interactive session disconnected."}\n`,
-          );
+          appendTerminal(`\n${error instanceof Error ? error.message : "Interactive session disconnected."}\n`);
           setInteractiveRunning(false);
           setWaitingForInput(false);
           setSessionId("");
@@ -4519,12 +4641,16 @@ function ChallengePage({
     setMessage("");
     setOutput("");
     setTerminal("");
+    terminalRef.current = "";
+    setCoachMessages([]);
+    setCoachBusy(false);
   }
   async function submitForGrading() {
     if (!selected || !token) return;
     setGrading(true);
     setMessage("");
     try {
+      const previousLevel = await fetchStudentLevel();
       const response = await apiFetch(
         `/challenges/${selected.id}/submissions`,
         {
@@ -4538,9 +4664,33 @@ function ChallengePage({
         message?: string;
         output?: string;
         completed?: boolean;
+        pointsAwarded?: number;
       };
-      setMessage(body.message ?? "Unable to grade this submission.");
-      if (body.output !== undefined) setOutput(body.output);
+      if (body.completed && body.pointsAwarded && body.pointsAwarded > 0) {
+        const updatedLevel = await fetchStudentLevel();
+        setMessage("All checks passed! Challenge complete.");
+        setNotice("");
+        onCelebrate({
+          activity: "challenge",
+          title: selected.title,
+          points: body.pointsAwarded,
+          ...(updatedLevel !== null &&
+          previousLevel !== null &&
+          updatedLevel > previousLevel
+            ? { levelUp: updatedLevel }
+            : {}),
+        });
+      } else {
+        setMessage(body.message ?? "Unable to grade this submission.");
+      }
+      if (body.output !== undefined) {
+        setOutput(body.output);
+        appendTerminal(body.output);
+      }
+      void askCoach(
+        "",
+        `${body.output ?? terminalRef.current}\nSubmission result: ${body.message ?? body.status}`,
+      );
       if (body.completed) {
         setItems((current) =>
           current.map((item) =>
@@ -4563,6 +4713,7 @@ function ChallengePage({
   async function startInteractive() {
     if (!selected || !token || interactiveRunning) return;
     setTerminal("");
+    terminalRef.current = "";
     setWaitingForInput(false);
     setMessage("");
     setInteractiveRunning(true);
@@ -4613,15 +4764,11 @@ function ChallengePage({
       const body = (await response.json()) as { message?: string };
       if (!response.ok)
         throw new Error(body.message ?? "Could not send input.");
-      setTerminal((current) => current + `› ${value}\n`);
+      appendTerminal(`› ${value}\n`);
       setTerminalInput("");
       setWaitingForInput(false);
     } catch (error) {
-      setTerminal(
-        (current) =>
-          current +
-          `\n${error instanceof Error ? error.message : "Could not send input."}\n`,
-      );
+      appendTerminal(`\n${error instanceof Error ? error.message : "Could not send input."}\n`);
     }
   }
   async function stopInteractive() {
@@ -4632,7 +4779,7 @@ function ChallengePage({
     setSessionId("");
     setInteractiveRunning(false);
     setWaitingForInput(false);
-    setTerminal((current) => current + "\n[Run stopped]\n");
+    appendTerminal("\n[Run stopped]\n");
   }
   if (!token)
     return (
@@ -4680,6 +4827,8 @@ function ChallengePage({
               setInteractiveRunning(false);
               setWaitingForInput(false);
               setTerminal("");
+              terminalRef.current = "";
+              setCoachMessages([]);
               setLanguage(item);
               setSearchParams({ language: item });
             }}
@@ -4828,6 +4977,24 @@ function ChallengePage({
                 </div>
               )}
             </div>
+            <aside className="challenge-coach" aria-label="AI coding coach">
+              <header>
+                <div><Sparkles size={16} /><strong>Code assessment & coaching</strong></div>
+                <button type="button" className="button button-secondary" disabled={coachBusy} onClick={() => void askCoach()}>
+                  {coachBusy ? "Reviewing…" : "Review code"}
+                </button>
+              </header>
+              <p className="challenge-coach-intro">After each run, Gemini assesses the code against this challenge and your five quality criteria. Ratings are practice feedback and do not affect grading.</p>
+              <div className="challenge-coach-messages" aria-live="polite">
+                {!coachMessages.length && <p className="coach-empty">Run the challenge for a rating, evidence, and one improvement for correctness, readability, maintainability, efficiency, and robustness.</p>}
+                {coachMessages.map((entry, index) => <article className={`coach-message coach-message-${entry.role}`} key={`${index}-${entry.role}`}><strong>{entry.role === "you" ? "You" : "Coach"}</strong>{entry.assessment && <div className={`coach-assessment coach-assessment-${entry.assessment.status}`}><strong>{entry.assessment.status === "passed" ? "Verified correct" : entry.assessment.status === "failed" ? "Not yet correct" : "Correctness not verified"}</strong>{entry.assessment.status !== "unavailable" && <span>{entry.assessment.passed}/{entry.assessment.total} challenge checks passed</span>}</div>}<p>{entry.text}</p></article>)}
+                {coachBusy && <p className="coach-working">Reviewing your challenge…</p>}
+              </div>
+              <form className="challenge-coach-form" onSubmit={(event) => { event.preventDefault(); const question = coachQuestion.trim(); if (!question) return; setCoachQuestion(""); void askCoach(question); }}>
+                <textarea aria-label="Ask the coding coach" maxLength={1000} value={coachQuestion} onChange={(event) => setCoachQuestion(event.target.value)} placeholder="Ask for a hint or explain what is confusing…" />
+                <button type="submit" className="button button-primary" disabled={coachBusy || !coachQuestion.trim()}>Ask coach</button>
+              </form>
+            </aside>
           </section>
         )}
       </div>

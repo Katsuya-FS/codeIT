@@ -31,6 +31,8 @@ Implemented API slices include authentication, Administrator role/account and cu
 
 After applying migrations, run `npm --workspace server run bootstrap:admin` once with `ADMIN_EMAIL`, `ADMIN_DISPLAY_NAME`, and a unique `ADMIN_PASSWORD` of at least 16 characters supplied through the deployment environment. Remove the bootstrap password from the environment immediately afterward. The command refuses to create a second administrator. There is no public administrator registration.
 
+To create an additional Admin account after migrations, run `npm --workspace server run create:admin` with `ADMIN_EMAIL`, `ADMIN_DISPLAY_NAME`, and `ADMIN_PASSWORD` set in the server environment. The password must be 16–128 characters and is stored as an Argon2id hash. Remove the password from the environment after the command completes. This command creates an `Admin` account; it does not create another Super Admin.
+
 ## Security notes
 
 - Passwords use Argon2id. Refresh tokens are held in an HttpOnly, SameSite=Lax cookie and only their SHA-256 hashes are persisted. Access tokens remain in client memory.
@@ -44,4 +46,6 @@ After applying migrations, run `npm --workspace server run bootstrap:admin` once
 ### Gemini grounded support chat
 
 The authenticated support chat uses Google's Gemini `generateContent` API. Set `GEMINI_API_KEY` in the server environment; `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite` and may be overridden. If the configured model is temporarily rate-limited or unavailable, the server retries with `gemini-3.5-flash-lite`. The API sends the user's current question and a small set of retrieved published lesson/challenge passages or built-in CodeIT help articles. It does not send account details or enable web search. Missing configuration or provider errors are shown in the chat. Gemini API usage is subject to Google's current terms and pricing. Restart the API after changing its environment.
+
+Challenge pages also use the configured Gemini model for code review and learner questions. After a run or submission, the coach receives the published challenge statement, current source code, recent terminal output (up to 10,000 characters), and a bounded conversation history. It cannot access the operating-system shell or hidden test cases. Reviews provide practice feedback on correctness, readability, maintainability, efficiency, and robustness; only challenge grading determines completion and points.
 

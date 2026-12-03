@@ -11,6 +11,7 @@
     "migration:run": "typeorm migration:run -d dist/data-source.js",
     "migration:revert": "typeorm migration:revert -d dist/data-source.js",
     "bootstrap:admin": "node -r ts-node/register src/bootstrap-admin.ts",
+    "create:admin": "node -r ts-node/register src/create-admin.ts",
     "seed:demo": "node -r ts-node/register src/seed-demo-accounts.ts",
     "lint": "eslint \"src/**/*.ts\""
   },
