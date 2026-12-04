@@ -1,3 +1,5 @@
+import { type CourseModule, languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "./learningPath";
+import { LandingPage, TrackPage, safeTrackReturn } from "./Landing";
 import AppearanceControl from "./AppearanceControl";
 import { levelUpReward, titleForLevel } from "./levelTitles";
 import {
@@ -74,7 +76,42 @@ function App() {
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const landing = pathname === "/";
+  const admin = user?.role === "Admin" || user?.role === "Super Admin";
+  const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 850px)").matches);
+  const [openPanel, setOpenPanel] = useState<"navigation" | "appearance" | "profile" | null>(null);
+  const header = useRef<HTMLElement>(null);
+  useEffect(() => {
+    setOpenPanel(null);
+  }, [pathname, hash]);
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 850px)");
+    const resize = () => { setCompact(mobile.matches); setOpenPanel(null); };
+    mobile.addEventListener("change", resize);
+    return () => mobile.removeEventListener("change", resize);
+  }, []);
+  useEffect(() => {
+    if (!openPanel) return;
+    const group = header.current?.querySelector<HTMLElement>(`[data-panel="${openPanel}"]`);
+    const close = () => setOpenPanel(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        close();
+        group?.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus();
+      }
+    };
+    const onOutside = (event: Event) => {
+      if (event.target instanceof Node && !group?.contains(event.target)) close();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onOutside);
+    document.addEventListener("focusin", onOutside);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onOutside);
+      document.removeEventListener("focusin", onOutside);
+    };
+  }, [openPanel]);
   const [notice, setNotice] = useState("");
   const [celebration, setCelebration] = useState<CompletionCelebration | null>(
     null,
@@ -112,10 +149,25 @@ function App() {
       setClientToken(null);
     }
   };
+  const classroomLink = <Link aria-current={pathname.startsWith("/classrooms") ? "location" : undefined} to="/classrooms">Classroom</Link>;
+  const systemLinks = admin ? <Link to="/admin" aria-current={pathname === "/admin" ? "page" : undefined}>Admin dashboard</Link> : <>
+    <Link aria-current={landing ? "page" : undefined} to="/">Overview</Link>
+    <Link aria-current={pathname === "/my-learning" || pathname.startsWith("/lessons/") ? "location" : undefined} to="/my-learning">My learning</Link>
+    <Link aria-current={pathname === "/challenges" ? "page" : undefined} to="/challenges">Practice</Link>
+  </>;
+  const navigationMenu = <div className="story-navigation header-disclosure" data-panel="navigation">
+    <button className="story-nav-trigger" type="button" aria-expanded={openPanel === "navigation"} aria-controls="landing-navigation"
+      aria-label="Navigation" onClick={() => setOpenPanel(openPanel === "navigation" ? null : "navigation")}>
+      <Menu size={20}/>
+    </button>
+    <div id="landing-navigation" className="header-popover" hidden={openPanel !== "navigation"} onClick={() => setOpenPanel(null)}>
+      <nav aria-label="System navigation">{systemLinks}</nav>
+    </div>
+  </div>;
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <Link to="/" className="brand">
+      <header ref={header} className={landing ? "topbar story-header" : "topbar"}>
+        <Link to="/" className="brand" aria-label="CodeIT home">
           <span className="brand-mark">
             <Braces size={20} />
           </span>
@@ -123,40 +175,29 @@ function App() {
             code<span className="brand-accent">IT</span>
           </span>
         </Link>
-        <nav className="main-nav">
-          {user && ["Admin", "Super Admin"].includes(user.role) ? (
-            <Link aria-current={pathname === "/admin" ? "page" : undefined} to="/admin">
-              Admin dashboard
-            </Link>
-          ) : (
-            <>
-              <Link aria-current={pathname === "/" && hash !== "#continue" ? "page" : undefined} to="/">
-                Overview
-              </Link>
-              <a aria-current={pathname.startsWith("/lessons/") || (pathname === "/" && hash === "#continue") ? "location" : undefined} href="/#continue">My learning</a>
-              <Link aria-current={pathname === "/challenges" ? "page" : undefined} to="/challenges">Practice</Link>
-              <Link aria-current={pathname.startsWith("/classrooms") ? "location" : undefined} to="/classrooms">Classroom</Link>
-            </>
-          )}
+        <nav className={landing ? "story-links" : "main-nav"} aria-label={landing && compact ? "Classroom navigation" : "System navigation"}>
+          {(!landing || !compact) && systemLinks}
+          {classroomLink}
         </nav>
         <div className="top-actions">
-          <AppearanceControl />
+          <AppearanceControl compact={landing} open={openPanel === "appearance"} onToggle={() => setOpenPanel(openPanel === "appearance" ? null : "appearance")} />
           {user ? (
-            <>
+            <div className="header-disclosure" data-panel="profile">
               <button
                 className="profile-button"
-                onClick={() => setMenuOpen(!menuOpen)}
+                aria-label="Account" aria-expanded={openPanel === "profile"}
+                onClick={() => setOpenPanel(openPanel === "profile" ? null : "profile")}
               >
                 <span className="avatar">
                   {user.displayName.slice(0, 1).toUpperCase()}
                 </span>
                 <ChevronDown size={15} />
               </button>
-              {menuOpen && (
+              {openPanel === "profile" && (
                 <div className="profile-menu">
                   <div className="profile-menu-name">{user.displayName}</div>
                   <div className="profile-menu-email">{user.email}</div>
-                  <Link to="/profile" onClick={() => setMenuOpen(false)}>
+                  <Link to="/profile" onClick={() => setOpenPanel(null)}>
                     View and edit profile
                   </Link>
                   <button onClick={logout}>
@@ -164,16 +205,14 @@ function App() {
                   </button>
                 </div>
               )}
-            </>
+            </div>
           ) : (
             <Link className="button button-primary" to="/login">
               Sign in <ArrowRight size={16} />
             </Link>
           )}
+          {landing && compact && navigationMenu}
         </div>
-        <button className="mobile-menu icon-button" aria-label="Open menu">
-          <Menu />
-        </button>
       </header>
       {user && <CodeItSupport token={accessToken} />}
       <Routes>
@@ -200,7 +239,7 @@ function App() {
         <Route
           path="/lessons/:id"
           element={
-            <LessonPage
+            <LessonPage key={pathname + (user?.id ?? "")} student={user?.role === "Student"}
               token={accessToken}
               setNotice={setNotice}
               onCelebrate={setCelebration}
@@ -271,7 +310,7 @@ function App() {
           }
         />
         <Route
-          path="*"
+          path="/my-learning"
           element={
             <Dashboard
               key={user?.id ?? "guest"}
@@ -281,6 +320,9 @@ function App() {
             />
           }
         />
+        <Route path="/" element={["#continue", "#curriculum"].includes(hash) ? <Navigate replace to={"/my-learning" + hash} /> : <LandingPage />} />
+        <Route path="/learn/:slug" element={<TrackPage student={user?.role === "Student"} ready={sessionReady} token={accessToken} />} />
+        <Route path="*" element={<Navigate replace to="/" />} />
       </Routes>
       {notice && (
         <div className="toast" role="status">
@@ -370,6 +412,8 @@ function AuthPage({
 }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const [params] = useSearchParams();
+  const returnTo = safeTrackReturn(params.get("returnTo"));
   const isRegister = mode === "register";
   const [values, setValues] = useState({
     displayName: "",
@@ -496,7 +540,7 @@ function AuthPage({
         result.accessToken,
       );
       navigate(
-        ["Admin", "Super Admin"].includes(result.user.role) ? "/admin" : "/",
+        returnTo ?? (["Admin", "Super Admin"].includes(result.user.role) ? "/admin" : "/my-learning"),
       );
     } catch {
       setFormError(
@@ -583,7 +627,7 @@ function AuthPage({
         </form>
         <p className="auth-switch">
           {isRegister ? "Already have an account?" : "New to CodeIT?"}{" "}
-          <Link to={isRegister ? "/login" : "/register"}>
+          <Link to={(isRegister ? "/login" : "/register") + (returnTo ? "?returnTo=" + encodeURIComponent(returnTo) : "")}>
             {isRegister ? "Sign in" : "Create an account"}
           </Link>
         </p>
@@ -812,52 +856,14 @@ function Dashboard({
   accessToken: string | null;
   setNotice: (message: string) => void;
 }) {
-  const [completedCount, setCompletedCount] = useState(0);
-  const [completedChallengeCount, setCompletedChallengeCount] = useState(0);
-  const [availableLessonCount, setAvailableLessonCount] = useState(0);
-  const [availableChallengeCount, setAvailableChallengeCount] = useState(0);
-  const [courseModules, setCourseModules] = useState<PublishedModule[]>([]);
-  const [completedLessonIds, setCompletedLessonIds] = useState<string[]>([]);
-  const [totalPoints, setTotalPoints] = useState(0);
-  const [level, setLevel] = useState<number | null>(null);
-  const [levelProgress, setLevelProgress] = useState(0);
+  const student = user?.role === "Student";
+  const state = useLearningPath(accessToken, student);
+  const { hash } = useLocation();
   useEffect(() => {
-    if (!accessToken) return;
-    void apiFetch("/lessons").then(async (response) => {
-      if (response.ok)
-        setCourseModules((await response.json()) as PublishedModule[]);
-    });
-    const loadProgress = () => {
-      void apiFetch("/me/progress").then(async (response) => {
-        if (response.ok) {
-          const progress = (await response.json()) as {
-            total: number;
-            completedLessons: { lessonId: string }[];
-            completedChallengeCount: number;
-            totalPoints: number;
-            level: number;
-            levelProgressPercent: number;
-            availableLessonCount: number;
-            availableChallengeCount: number;
-          };
-          setCompletedCount(progress.total);
-          setCompletedLessonIds(
-            progress.completedLessons.map((lesson) => lesson.lessonId),
-          );
-          setCompletedChallengeCount(progress.completedChallengeCount);
-          setAvailableLessonCount(progress.availableLessonCount);
-          setAvailableChallengeCount(progress.availableChallengeCount);
-          setTotalPoints(progress.totalPoints);
-          setLevel(progress.level);
-          setLevelProgress(progress.levelProgressPercent);
-        }
-      });
-    };
-    loadProgress();
-    window.addEventListener("codeit-progress-updated", loadProgress);
-    return () =>
-      window.removeEventListener("codeit-progress-updated", loadProgress);
-  }, [accessToken]);
+    if (hash === "#continue") document.getElementById("continue")?.scrollIntoView();
+  }, [hash]);
+  const { total: completedCount = 0, completedChallengeCount = 0, availableLessonCount = 0,
+    availableChallengeCount = 0, totalPoints = 0, level = null, levelProgressPercent: levelProgress = 0 } = state.progress.data ?? {};
   const completedActivities =
     Math.min(completedCount, availableLessonCount) +
     Math.min(completedChallengeCount, availableChallengeCount);
@@ -901,7 +907,7 @@ function Dashboard({
             Choose your next lesson
           </h2>
           <p>Open your curriculum and continue with an available lesson.</p>
-          <div className="lesson-progress">
+          {state.progress.data && <div className="lesson-progress">
             <span>
               OVERALL PROGRESS · {completedActivities}/{availableActivities}{" "}
               ACTIVITIES
@@ -910,7 +916,7 @@ function Dashboard({
               <i style={{ width: `${overallProgress}%` }} />
             </div>
             <b>{overallProgress}%</b>
-          </div>
+          </div>}
           <button
             className="button button-light"
             onClick={() =>
@@ -944,7 +950,7 @@ function Dashboard({
           </Link>
         </section>
       )}
-      <section id="practice" className="stats-grid">
+      {state.progress.data && <section id="practice" className="stats-grid">
         <Stat
           icon={<Trophy />}
           label="POINTS EARNED"
@@ -966,7 +972,7 @@ function Dashboard({
           detail="Problems solved"
           color="green"
         />
-      </section>
+      </section>}
       <section className="lower-grid">
         <div className="panel" id="classroom">
           <div className="panel-heading">
@@ -985,47 +991,18 @@ function Dashboard({
               View all <ArrowRight size={15} />
             </button>
           </div>
-          {courseModules.map((module) => {
-            const completed = module.lessons.filter((lesson) =>
-              completedLessonIds.includes(lesson.id),
-            ).length;
-            const percent = module.lessons.length
-              ? Math.round((completed / module.lessons.length) * 100)
-              : 0;
-            const nextLesson =
-              module.lessons.find(
-                (lesson) => !completedLessonIds.includes(lesson.id),
-              ) ?? module.lessons[0];
-            return (
-              <div className="path-item" key={module.id}>
-                <span className="path-icon icon-java">
-                  {percent === 100 ? <Check size={19} /> : <Braces size={19} />}
-                </span>
-                <div className="path-info">
-                  <strong>{module.title}</strong>
-                  <span>
-                    {completed} of {module.lessons.length} lessons completed
-                  </span>
-                  <div className="mini-progress">
-                    <i style={{ width: `${percent}%` }} />
-                  </div>
-                </div>
-                <span className="path-percent">{percent}%</span>
-                {nextLesson && (
-                  <Link
-                    className="circle-action"
-                    to={`/lessons/${nextLesson.id}`}
-                    aria-label={`Continue ${module.title}`}
-                  >
-                    <Play size={14} fill="currentColor" />
-                  </Link>
-                )}
-              </div>
-            );
-          })}
-          {!courseModules.length && (
-            <p className="classroom-muted">Learning paths will appear here.</p>
-          )}
+          {accessToken && <LearningFeedback state={state} student={student}/>}
+          <div className="dashboard-paths">{tracks.map(track => {
+            const path = languagePath(state.modules, track.slug, state.completed);
+            const action = !state.completed || !path.total ? "Explore" : path.finished ? "Review" : path.count ? "Continue" : "Start";
+            return <Link key={track.slug} className="dashboard-track" to={"/learn/" + track.slug}>
+              <img src={track.logo} width={40} height={40} alt=""/>
+              <div><strong>{track.name}</strong>
+                {state.completed && path.total > 0 && <PathMeter name={track.name} count={path.count} total={path.total}/>}
+                {state.catalog.data && !path.total && <small>No lessons yet</small>}
+                <span>{action} {track.name} <ArrowRight size={14}/></span>
+              </div></Link>;
+          })}</div>
         </div>
         <div className="side-stack">
           <div className="panel activity-panel">
@@ -1066,7 +1043,7 @@ function Dashboard({
           </div>
         </div>
       </section>
-      {accessToken && <LearningCatalog token={accessToken} />}
+      {accessToken && <LearningCatalog modules={state.modules} completed={state.completed} />}
       <section className="bottom-note">
         <div className="note-icon">
           <ShieldCheck size={17} />
@@ -1177,6 +1154,10 @@ function AdminPage({
   const [roleDrafts, setRoleDrafts] = useState<Record<string, string>>({});
   const [roleBusy, setRoleBusy] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (loaded && hash === "#curriculum") document.getElementById("curriculum")?.scrollIntoView();
+  }, [hash, loaded]);
   const [error, setError] = useState("");
   const [accountPage, setAccountPage] = useState(1);
   const [accountRole, setAccountRole] = useState("all");
@@ -2187,13 +2168,6 @@ function AdminPager({
   );
 }
 
-type PublishedLesson = {
-  id: string;
-  title: string;
-  sequence: number;
-  currentVersion: { id: string; versionNumber: number } | null;
-};
-
 function CodeItSupport({ token }: { token: string | null }) {
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
@@ -2360,13 +2334,6 @@ function CodeItSupport({ token }: { token: string | null }) {
     </aside>
   );
 }
-type PublishedModule = {
-  id: string;
-  title: string;
-  language: string;
-  sequence: number;
-  lessons: PublishedLesson[];
-};
 type LessonDetail = {
   id: string;
   title: string;
@@ -2376,8 +2343,7 @@ type LessonDetail = {
   nextLesson: { id: string; title: string } | null;
 };
 
-function LearningCatalog({ token }: { token: string }) {
-  const [modules, setModules] = useState<PublishedModule[]>([]);
+function LearningCatalog({ modules, completed }: { modules: CourseModule[]; completed: Set<string> | null }) {
   const [language, setLanguage] = useState(() => {
     const saved = sessionStorage.getItem("codeit-lesson-language");
     return saved && ["all", "java", "csharp", "python"].includes(saved)
@@ -2387,17 +2353,12 @@ function LearningCatalog({ token }: { token: string }) {
   useEffect(() => {
     sessionStorage.setItem("codeit-lesson-language", language);
   }, [language]);
-  const [loaded, setLoaded] = useState(false);
+  const { hash } = useLocation();
+  const available = modules.length > 0;
   useEffect(() => {
-    if (!token) return;
-    void apiFetch("/lessons")
-      .then(async (response) => {
-        if (response.ok)
-          setModules((await response.json()) as PublishedModule[]);
-      })
-      .finally(() => setLoaded(true));
-  }, [token]);
-  if (!loaded || !modules.length) return null;
+    if (available && hash === "#curriculum") document.getElementById("curriculum")?.scrollIntoView();
+  }, [available, hash]);
+  if (!available) return null;
   const visibleModules = modules.filter(
     (module) => language === "all" || module.language === language,
   );
@@ -2449,7 +2410,7 @@ function LearningCatalog({ token }: { token: string }) {
                 <BookOpen size={16} />
               </span>
               <strong>{lesson.title}</strong>
-              <small>Lesson {lesson.sequence}</small>
+              <small>{completed?.has(lesson.id) ? "Completed" : "Lesson " + lesson.sequence}</small>
               <ArrowRight size={16} />
             </Link>
           ))}
@@ -4320,10 +4281,11 @@ function TeacherLessonSubmissionPanel({
 }
 
 function LessonPage({
-  token,
+  student, token,
   setNotice,
   onCelebrate,
 }: {
+  student: boolean;
   token: string | null;
   setNotice: (message: string) => void;
   onCelebrate: (celebration: CompletionCelebration) => void;
@@ -4332,11 +4294,21 @@ function LessonPage({
   const [lesson, setLesson] = useState<LessonDetail | null>(null);
   const [pdfUrl, setPdfUrl] = useState("");
   const [busy, setBusy] = useState(false);
-  const [complete, setComplete] = useState(false);
+  const state = useLearningPath(token, student);
+  const [saved, setSaved] = useState(false);
+  const completed = state.completed && new Set(state.completed);
+  if (saved && completed && id) completed.add(id);
+  const complete = saved || (!!id && completed?.has(id));
+  const course = state.modules.find(module => module.lessons.some(item => item.id === id));
+  const track = tracks.find(item => item.slug === course?.language);
+  const path = languagePath(state.modules, course?.language ?? "", completed);
+  const position = path.lessons.findIndex(item => item.id === id);
+  const next = [...path.lessons.slice(position + 1), ...path.lessons.slice(0, position)].find(item => !completed?.has(item.id));
+
   useEffect(() => {
     if (!token) return;
     setLesson(null);
-    setComplete(false);
+    setSaved(false);
     setPdfUrl("");
     let active = true;
     let objectUrl = "";
@@ -4362,17 +4334,6 @@ function LessonPage({
               : "Unable to load this lesson.",
           );
       });
-    void apiFetch("/me/progress").then(async (response) => {
-      if (response.ok) {
-        const progress = (await response.json()) as {
-          completedLessons: { lessonId: string }[];
-        };
-        if (active)
-          setComplete(
-            progress.completedLessons.some((item) => item.lessonId === id),
-          );
-      }
-    });
     return () => {
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -4390,7 +4351,7 @@ function LessonPage({
       });
       if (!response.ok) throw new Error("Unable to save lesson progress.");
       const result = (await response.json()) as { pointsAwarded: number };
-      setComplete(true);
+      setSaved(true);
       if (result.pointsAwarded > 0) {
         const updatedLevel = await fetchStudentLevel();
         setNotice("");
@@ -4433,14 +4394,15 @@ function LessonPage({
     );
   return (
     <main className="lesson-page">
-      <Link to="/" className="back-link">
-        ← Back to learning
+      <Link to={track ? "/learn/" + track.slug : "/my-learning"} className="back-link">
+        ← {track ? "Back to " + track.name + " path" : "Back to learning"}
       </Link>
-      <p className="eyebrow">
-        {lesson.module.title.toUpperCase()} <span className="eyebrow-dot" />{" "}
-        LESSON {lesson.version.versionNumber}
-      </p>
+      <header className="reader-heading"><p className="eyebrow">{lesson.module.title}{track && position >= 0 && ` · Lesson ${position + 1} of ${path.total}`}</p>
       <h1>{lesson.title}</h1>
+      {complete && <strong className="reader-complete"><Check size={16}/> Completed</strong>}
+      {track && completed && path.total > 0 && <PathMeter name={track.name} count={path.count} total={path.total}/>}
+      </header>
+      <LearningFeedback state={state} student={student}/>
       <article className="lesson-body">{lesson.version.content}</article>
       {lesson.attachment && (
         <section className="lesson-pdf-section">
@@ -4470,10 +4432,10 @@ function LessonPage({
         </section>
       )}
       <div className="lesson-actions">
-        <button
+        {student && <button
           className="button button-primary"
           onClick={markComplete}
-          disabled={busy || complete}
+          disabled={busy || !!complete || !completed}
         >
           {complete ? (
             <>
@@ -4485,15 +4447,16 @@ function LessonPage({
             "Mark lesson complete"
           )}{" "}
           {!complete && <ArrowRight size={16} />}
-        </button>
-        {complete && lesson.nextLesson && (
+        </button>}
+        {complete && course && next && (
           <Link
             className="button button-secondary"
-            to={`/lessons/${lesson.nextLesson.id}`}
+            to={`/lessons/${next.id}`}
           >
-            Next lesson: {lesson.nextLesson.title} <ArrowRight size={16} />
+            Next lesson: {next.title} <ArrowRight size={16} />
           </Link>
         )}
+        {track && path.finished && <Link className="button button-secondary" to={"/learn/" + track.slug}>View completed path <ArrowRight size={16}/></Link>}
       </div>
     </main>
   );

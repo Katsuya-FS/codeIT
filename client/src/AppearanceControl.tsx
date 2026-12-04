@@ -10,7 +10,11 @@ const choices = [
 
 type Appearance = "system" | "light" | "dark";
 
-export default function AppearanceControl() {
+export default function AppearanceControl({ compact, open, onToggle }: {
+  compact: boolean;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const [mode, setMode] = useState<Appearance>(() => {
     const saved = document.documentElement.dataset.appearance;
     return saved === "light" || saved === "dark" ? saved : "system";
@@ -38,7 +42,7 @@ export default function AppearanceControl() {
     } catch { /* Keep the choice in memory if storage is unavailable. */ }
   }
 
-  return (
+  const selector = (
     <div className="appearance-control" role="radiogroup" aria-label="Appearance" data-mode={mode}>
       <span className="appearance-thumb" aria-hidden="true" />
       {choices.map(({ value, label, Icon }) => (
@@ -51,4 +55,11 @@ export default function AppearanceControl() {
       ))}
     </div>
   );
+  if (!compact) return selector;
+  const ModeIcon = choices.find(choice => choice.value === mode)!.Icon;
+  return <div className="header-disclosure" data-panel="appearance">
+    <button type="button" className="story-appearance-trigger" aria-label={`Appearance: ${mode}`}
+      title="Appearance" aria-expanded={open} aria-controls="appearance-options" onClick={onToggle}><ModeIcon size={18}/></button>
+    <div id="appearance-options" className="header-popover" hidden={!open}>{selector}</div>
+  </div>;
 }
