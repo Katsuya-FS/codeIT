@@ -1,3 +1,5 @@
+import AppearanceControl from "./AppearanceControl";
+import { levelUpReward, titleForLevel } from "./levelTitles";
 import {
   useCallback,
   useEffect,
@@ -11,6 +13,7 @@ import {
   Navigate,
   Route,
   Routes,
+  useLocation,
   useNavigate,
   useParams,
   useSearchParams,
@@ -51,6 +54,7 @@ type CompletionCelebration = {
   title: string;
   points: number;
   levelUp?: number;
+  unlockedTitle?: string;
 };
 const api = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
 
@@ -66,6 +70,7 @@ async function fetchStudentLevel(): Promise<number | null> {
 }
 
 function App() {
+  const { pathname, hash } = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
@@ -120,21 +125,22 @@ function App() {
         </Link>
         <nav className="main-nav">
           {user && ["Admin", "Super Admin"].includes(user.role) ? (
-            <Link className="nav-active" to="/admin">
+            <Link aria-current={pathname === "/admin" ? "page" : undefined} to="/admin">
               Admin dashboard
             </Link>
           ) : (
             <>
-              <Link className="nav-active" to="/">
+              <Link aria-current={pathname === "/" && hash !== "#continue" ? "page" : undefined} to="/">
                 Overview
               </Link>
-              <a href="/#continue">My learning</a>
-              <Link to="/challenges">Practice</Link>
-              <Link to="/classrooms">Classroom</Link>
+              <a aria-current={pathname.startsWith("/lessons/") || (pathname === "/" && hash === "#continue") ? "location" : undefined} href="/#continue">My learning</a>
+              <Link aria-current={pathname === "/challenges" ? "page" : undefined} to="/challenges">Practice</Link>
+              <Link aria-current={pathname.startsWith("/classrooms") ? "location" : undefined} to="/classrooms">Classroom</Link>
             </>
           )}
         </nav>
         <div className="top-actions">
+          <AppearanceControl />
           {user ? (
             <>
               <button
@@ -268,6 +274,7 @@ function App() {
           path="*"
           element={
             <Dashboard
+              key={user?.id ?? "guest"}
               user={user}
               accessToken={accessToken}
               setNotice={setNotice}
@@ -323,7 +330,7 @@ function CompletionPopup({
       className={`completion-popup ${celebration.levelUp ? "level-up" : ""}`}
       role="status"
       aria-live="polite"
-      aria-label={`${label}: ${celebration.levelUp ? `Level ${celebration.levelUp}` : celebration.title}, ${celebration.points} EXP earned`}
+      aria-label={`${celebration.unlockedTitle ? `Title unlocked: ${celebration.unlockedTitle}. ` : ""}${label}: ${celebration.levelUp ? `Level ${celebration.levelUp}` : celebration.title}, ${celebration.points} EXP earned`}
     >
       <span className="completion-popup-icon" aria-hidden="true">
         <Trophy size={22} />
@@ -337,7 +344,7 @@ function CompletionPopup({
             : celebration.title}
         </strong>
         <span>
-          {celebration.levelUp
+          {celebration.unlockedTitle ? `Title unlocked: ${celebration.unlockedTitle}` : celebration.levelUp
             ? `You leveled up after completing ${celebration.title}.`
             : "Great work. Your learning progress just grew."}
         </span>
@@ -769,11 +776,12 @@ function ProfilePage({
             {profile.bio || "This learner has not added a bio yet."}
           </p>
         )}
-        {profile.role === "Student" && level && (
+        {ownProfile && profile.role === "Student" && level && (
           <div className="profile-level">
             <div>
               <p className="eyebrow">LEARNING LEVEL</p>
               <strong>Level {level.level}</strong>
+              <span className="level-title"><Trophy size={14} />{titleForLevel(level.level)}</span>
               <span>
                 {level.totalPoints} total EXP · {level.expToNextLevel} EXP to
                 next level
@@ -811,7 +819,7 @@ function Dashboard({
   const [courseModules, setCourseModules] = useState<PublishedModule[]>([]);
   const [completedLessonIds, setCompletedLessonIds] = useState<string[]>([]);
   const [totalPoints, setTotalPoints] = useState(0);
-  const [level, setLevel] = useState(1);
+  const [level, setLevel] = useState<number | null>(null);
   const [levelProgress, setLevelProgress] = useState(0);
   useEffect(() => {
     if (!accessToken) return;
@@ -882,6 +890,60 @@ function Dashboard({
           </p>
         </div>
       </div>
+      <section id="continue" className="continue-card">
+        <div className="continue-copy">
+          <div className="lesson-meta">
+            <span className="lesson-tag">
+              <span className="live-dot" /> CONTINUE LEARNING
+            </span>
+          </div>
+          <h2>
+            Choose your next lesson
+          </h2>
+          <p>Open your curriculum and continue with an available lesson.</p>
+          <div className="lesson-progress">
+            <span>
+              OVERALL PROGRESS · {completedActivities}/{availableActivities}{" "}
+              ACTIVITIES
+            </span>
+            <div>
+              <i style={{ width: `${overallProgress}%` }} />
+            </div>
+            <b>{overallProgress}%</b>
+          </div>
+          <button
+            className="button button-light"
+            onClick={() =>
+              accessToken
+                ? document
+                    .getElementById("curriculum")
+                    ?.scrollIntoView({ behavior: "smooth" })
+                : setNotice("Sign in to see your learning content.")
+            }
+          >
+            Continue learning <ArrowRight size={16} />
+          </button>
+        </div>
+        <div className="mission-emblem" aria-hidden="true">
+          <span><Braces /></span>
+        </div>
+      </section>
+      {user?.role === "Student" && level !== null && (
+        <section className="student-level-card panel">
+          <div>
+            <p className="eyebrow">YOUR LEARNING PROGRESS</p>
+            <strong>Level {level}</strong>
+            <span className="level-title"><Trophy size={14} />{titleForLevel(level)}</span>
+            <span>{levelProgress} / 100 EXP to next level</span>
+          </div>
+          <div className="level-progress-track">
+            <i style={{ width: `${levelProgress}%` }} />
+          </div>
+          <Link to="/profile" className="text-button">
+            View profile <ArrowRight size={15} />
+          </Link>
+        </section>
+      )}
       <section id="practice" className="stats-grid">
         <Stat
           icon={<Trophy />}
@@ -937,7 +999,7 @@ function Dashboard({
             return (
               <div className="path-item" key={module.id}>
                 <span className="path-icon icon-java">
-                  <Braces size={19} />
+                  {percent === 100 ? <Check size={19} /> : <Braces size={19} />}
                 </span>
                 <div className="path-info">
                   <strong>{module.title}</strong>
@@ -1002,56 +1064,6 @@ function Dashboard({
               <ArrowRight size={17} />
             </Link>
           </div>
-        </div>
-      </section>
-      {user?.role === "Student" && (
-        <section className="student-level-card panel">
-          <div>
-            <p className="eyebrow">YOUR LEARNING PROGRESS</p>
-            <strong>Level {level}</strong>
-            <span>{levelProgress} / 100 EXP to next level</span>
-          </div>
-          <div className="level-progress-track">
-            <i style={{ width: `${levelProgress}%` }} />
-          </div>
-          <Link to="/profile" className="text-button">
-            View profile <ArrowRight size={15} />
-          </Link>
-        </section>
-      )}
-      <section id="continue" className="continue-card">
-        <div className="continue-copy">
-          <div className="lesson-meta">
-            <span className="lesson-tag">
-              <span className="live-dot" /> CONTINUE LEARNING
-            </span>
-          </div>
-          <h2>
-            Choose your next lesson
-          </h2>
-          <p>Open your curriculum and continue with an available lesson.</p>
-          <div className="lesson-progress">
-            <span>
-              OVERALL PROGRESS · {completedActivities}/{availableActivities}{" "}
-              ACTIVITIES
-            </span>
-            <div>
-              <i style={{ width: `${overallProgress}%` }} />
-            </div>
-            <b>{overallProgress}%</b>
-          </div>
-          <button
-            className="button button-light"
-            onClick={() =>
-              accessToken
-                ? document
-                    .getElementById("curriculum")
-                    ?.scrollIntoView({ behavior: "smooth" })
-                : setNotice("Sign in to see your learning content.")
-            }
-          >
-            Continue learning <ArrowRight size={16} />
-          </button>
         </div>
       </section>
       {accessToken && <LearningCatalog token={accessToken} />}
@@ -1583,7 +1595,7 @@ function AdminPage({
 
   return (
     <main className="admin-page">
-      <div className="admin-heading">
+      <div className="admin-heading workspace-heading">
         <div>
           <p className="eyebrow">ADMINISTRATOR CONSOLE</p>
           <h1>Dashboard</h1>
@@ -3786,12 +3798,17 @@ function ClassroomPage({
   if (user?.role === "Teacher")
     return (
       <main className="classroom-page">
-        <p className="eyebrow">TEACHER SPACE</p>
-        <h1>Your classrooms</h1>
-        <p className="welcome-subtitle">
-          Create a class, review join requests, and assign coding challenges in
-          any supported language.
-        </p>
+        <header className="workspace-heading">
+          <div>
+            <p className="eyebrow">TEACHER SPACE</p>
+            <h1>Your classrooms</h1>
+            <p className="welcome-subtitle">
+              Create a class, review join requests, and assign coding challenges in
+              any supported language.
+            </p>
+          </div>
+          <GraduationCap aria-hidden="true" />
+        </header>
         <TeacherLessonSubmissionPanel token={token} setNotice={setNotice} />
         <form className="classroom-create panel" onSubmit={createClass}>
           <label>
@@ -3973,12 +3990,17 @@ function ClassroomPage({
   if (user?.role === "Student")
     return (
       <main className="classroom-page">
-        <p className="eyebrow">STUDENT SPACE</p>
-        <h1>Your classrooms</h1>
-        <p className="welcome-subtitle">
-          Enter the join code your teacher shared. You’ll appear in the class
-          after they approve your request.
-        </p>
+        <header className="workspace-heading">
+          <div>
+            <p className="eyebrow">STUDENT SPACE</p>
+            <h1>Your classrooms</h1>
+            <p className="welcome-subtitle">
+              Enter the join code your teacher shared. You’ll appear in the class
+              after they approve your request.
+            </p>
+          </div>
+          <GraduationCap aria-hidden="true" />
+        </header>
         <form className="classroom-create panel" onSubmit={submitJoinRequest}>
           <label>
             Classroom join code
@@ -4376,11 +4398,7 @@ function LessonPage({
           activity: "lesson",
           title: lesson.title,
           points: result.pointsAwarded,
-          ...(updatedLevel !== null &&
-          previousLevel !== null &&
-          updatedLevel > previousLevel
-            ? { levelUp: updatedLevel }
-            : {}),
+          ...levelUpReward(previousLevel, updatedLevel),
         });
       } else {
         setNotice("Lesson completed. Points for this lesson were already awarded.");
@@ -4674,11 +4692,7 @@ function ChallengePage({
           activity: "challenge",
           title: selected.title,
           points: body.pointsAwarded,
-          ...(updatedLevel !== null &&
-          previousLevel !== null &&
-          updatedLevel > previousLevel
-            ? { levelUp: updatedLevel }
-            : {}),
+          ...levelUpReward(previousLevel, updatedLevel),
         });
       } else {
         setMessage(body.message ?? "Unable to grade this submission.");

@@ -1,0 +1,54 @@
+﻿import { useEffect, useState } from "react";
+
+import { Monitor, Moon, Sun } from "lucide-react";
+
+const choices = [
+  { value: "system", label: "System", Icon: Monitor },
+  { value: "light", label: "Light", Icon: Sun },
+  { value: "dark", label: "Dark", Icon: Moon },
+] as const;
+
+type Appearance = "system" | "light" | "dark";
+
+export default function AppearanceControl() {
+  const [mode, setMode] = useState<Appearance>(() => {
+    const saved = document.documentElement.dataset.appearance;
+    return saved === "light" || saved === "dark" ? saved : "system";
+  });
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    function apply() {
+      const theme = mode === "system" ? (media.matches ? "dark" : "light") : mode;
+      document.documentElement.dataset.appearance = mode;
+      document.documentElement.dataset.theme = theme;
+      document.querySelector('meta[name="theme-color"]')?.setAttribute(
+        "content", theme === "dark" ? "#18141e" : "#5D3891",
+      );
+    }
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [mode]);
+
+  function selectMode(choice: Appearance) {
+    setMode(choice);
+    try {
+      localStorage.setItem("codeit.appearance", choice);
+    } catch { /* Keep the choice in memory if storage is unavailable. */ }
+  }
+
+  return (
+    <div className="appearance-control" role="radiogroup" aria-label="Appearance" data-mode={mode}>
+      <span className="appearance-thumb" aria-hidden="true" />
+      {choices.map(({ value, label, Icon }) => (
+        <label className="appearance-choice" key={value} title={label === "System" ? "Follow system appearance" : label + " mode"}>
+          <input type="radio" name="codeit-appearance" value={value} aria-label={label}
+            checked={mode === value} onChange={() => selectMode(value)} />
+          <Icon size={16} aria-hidden="true" />
+          <span>{label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}

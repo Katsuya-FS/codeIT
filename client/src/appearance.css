@@ -1,0 +1,220 @@
+.appearance-control {
+  --segment: 72px;
+  --offset: 0%;
+  display: inline-grid;
+  grid-template-columns: repeat(3, var(--segment));
+  align-items: stretch;
+  position: relative;
+  flex: none;
+  padding: 3px;
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  background: var(--lilac);
+  color: var(--ui-muted);
+}
+.appearance-control[data-mode="light"] { --offset: 100%; }
+.appearance-control[data-mode="dark"] { --offset: 200%; }
+.appearance-thumb {
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: var(--segment);
+  border-radius: inherit;
+  background: #5d3891;
+  box-shadow: 0 1px 3px #24133338;
+  transform: translateX(var(--offset));
+  transition: transform 230ms cubic-bezier(.2,.75,.25,1);
+  pointer-events: none;
+}
+.appearance-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 32px;
+  border-radius: inherit;
+  cursor: pointer;
+  font: 600 .75rem/1 Inter, sans-serif;
+}
+.appearance-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.appearance-choice:has(:checked) { color: #fff; }
+.appearance-choice:has(:focus-visible) { outline: 2px solid var(--ui-purple); outline-offset: 2px; }
+:root[data-theme="dark"] .appearance-thumb { background: #d8baff; }
+:root[data-theme="dark"] .appearance-choice:has(:checked) { color: #281637; }
+@media (max-width: 1100px) {
+  .appearance-control { --segment: 32px; }
+  .appearance-choice span { display: none; }
+}
+@media (max-width: 380px) {
+  .top-actions > .button svg { display: none; }
+  .appearance-control { --segment: 29px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .appearance-thumb { transition: none; }
+}
+@media (forced-colors: active) {
+  .appearance-choice:has(:checked) { outline: 2px solid Highlight; outline-offset: -3px; }
+}
+.student-level-card .level-title, .profile-level .level-title {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 12px;
+  background: #ffedcf;
+  color: #624008;
+  font: 650 .83rem/1.35 Inter, sans-serif;
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  .topbar { gap: 16px; padding-inline: 16px; }
+  .main-nav, .top-actions { gap: 10px; }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #18141e;
+  --surface: #241f2b;
+  --raised: #302837;
+  --ink: #f5effa;
+  --muted: #c4b8cf;
+  --line: #53475d;
+  --lilac: #3e304c;
+  --accent: #dbc0ff;
+  --ui-text: var(--ink);
+  --ui-muted: var(--muted);
+  --ui-line: var(--line);
+  --ui-surface: var(--surface);
+  --ui-purple: var(--accent);
+  background: var(--canvas);
+  color: var(--ink);
+
+  & body, & .auth-wrap, & .catalog-language-filter {
+    background: var(--canvas);
+    color: var(--ink);
+  }
+  & :is(.topbar, .profile-menu, .footer, .panel, .stat-card, .auth-card,
+    .profile-card, .catalog-card, .student-class-card, .classroom-detail,
+    .classroom-select, .challenge-choice, .lesson-body, .lesson-pdf-section,
+    .challenge-coach, .codeit-support-panel, .classroom-pdf-viewer,
+    .quiz-attempt-card, .quiz-results, .language-tabs, .submission-review,
+    .teacher-tool-card, .classroom-quiz-panel, .classroom-lessons) {
+    color: var(--ink);
+    background: var(--surface);
+    border-color: var(--line);
+  }
+  & :is(.workspace-heading, .student-level-card, .profile-level,
+    .challenge-card, .bottom-note, .classroom-empty, .join-code-card,
+    .teacher-submission-form, .quiz-builder, .quiz-question-editor,
+    .quiz-take-question label, .teacher-submission-row, .classroom-status-row,
+    .classroom-assignment, .coach-message p, .support-message-assistant p,
+    .admin-table th, .codeit-support-panel > header, .classroom-pdf-toolbar,
+    .support-source-links a, .codeit-support-panel > form) {
+    background: var(--raised);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  & :is(.workspace-heading, .student-level-card, .profile-level) {
+    border-inline-start-color: var(--accent);
+  }
+  & :is(.challenge-coach-messages, .codeit-support-messages) { background: var(--canvas); }
+  & :is(.path-item, .catalog-module, .catalog-lesson, .admin-table td, .admin-pager,
+    .classroom-person, .teacher-tool-heading, .classroom-lesson-row, .classroom-quiz-row,
+    .quiz-attempt-card > header, .profile-heading, .quiz-take-question,
+    .challenge-coach > header, .challenge-coach-form) { border-color: var(--line); }
+  & :is(.brand, h1, h2, h3, h4, .stat-value, .path-info strong, .catalog-lesson strong,
+    .classroom-person strong, .classroom-quiz-row strong, .classroom-lesson-row strong,
+    .classroom-assignment strong, .classroom-select strong, .teacher-submission-row strong,
+    .quiz-take-question legend, .classroom-pdf-toolbar strong, .admin-table td,
+    .admin-table td strong, .auth-form label, .profile-form label, .classroom-create label,
+    .teacher-submission-form label, .quiz-builder label, .challenge-choice strong,
+    .challenge-coach > header strong, .bottom-note strong, .profile-menu-name) { color: var(--ink); }
+  & :is(.eyebrow, .auth-subtitle, .profile-bio, .challenge-top, .challenge-card p,
+    .classroom-prompt p, .classroom-lesson-row small, .classroom-person small,
+    .classroom-assignment small, .classroom-quiz-row small, .admin-cell-subtitle,
+    .admin-pager strong, .admin-table th, .coach-empty, .challenge-coach-intro,
+    .coach-message strong, .support-agent-title small, .support-message > span,
+    .support-grounding-note, .quiz-attempt-card > p, .challenge-choice small,
+    .teacher-submission-row small, .teacher-submission-form small, .footer) { color: var(--muted); }
+  & :is(input:not([type=radio]):not([type=checkbox]), select, textarea, .admin-search) {
+    background-color: var(--canvas);
+    border-color: var(--line);
+    color: var(--ink);
+  }
+  & ::placeholder { color: #ad9fb9; opacity: 1; }
+  & :is(.text-button, .back-link, .challenge-button, .classroom-profile-link,
+    .assignment-open, .profile-menu a, .auth-switch a, .profile-role,
+    .student-level-card strong, .profile-level strong, .quiz-score, .quiz-final-score strong,
+    .footer a, .profile-menu button, .catalog-lesson, .support-source-links a,
+    .main-nav a[aria-current], .admin-table-action) { color: var(--accent); }
+  & :is(.button-secondary, .circle-action, .workspace-heading > svg,
+    .profile-avatar, .avatar, .classroom-symbol, .practice-icon, .path-icon,
+    .stat-icon, .auth-icon, .catalog-lesson > span, .admin-pager button,
+    .support-agent-mark, .admin-role, .admin-difficulty, .admin-status) {
+    background: var(--lilac);
+    color: var(--accent);
+    border-color: var(--line);
+  }
+  & :is(.stat-icon.gold, .level-title, .quiz-countdown) {
+    background: #4d3721;
+    color: #ffd396;
+  }
+  & :is(.classroom-select.selected, .challenge-choice.selected) {
+    background: var(--lilac);
+    border-color: var(--accent);
+  }
+  & :is(.button-primary, .language-tabs button.active, .catalog-language-filter button.active,
+    .support-message-user p, .coach-message-you p, .codeit-support-toggle, .support-send-button) {
+    color: #fff;
+    background: #684299;
+  }
+  & .button-primary:hover:not(:disabled) { background: #7950ab; }
+  & :is(.language-tabs, .catalog-language-filter) button:not(.active) {
+    background-color: var(--surface);
+    color: var(--muted);
+  }
+  & .admin-table tbody tr:hover, & .catalog-lesson:hover { background: var(--raised); }
+  & :is(.mini-progress, .level-progress-track) { background: #504658; }
+  & :is(.mini-progress, .level-progress-track) i { background: var(--accent); }
+  & :is(.auth-form-error, .profile-error, .field-error, .danger-action) { color: #ffb5ad; }
+  & :is(.admin-error, .submission-rejection-note, .coach-assessment-failed, .status-rejected) {
+    background: #44262c;
+    color: #ffb5ad;
+  }
+  & :is(.field-valid, .difficulty) { color: #9de0c2; }
+  & :is(.status-active, .status-approved, .status-published, .coach-assessment-passed) {
+    background: #203a32;
+    color: #9de0c2;
+  }
+  & :is(.status-pending, .coach-assessment-unavailable) { background: #483724; color: #ffd396; }
+  & :focus-visible { outline: 3px solid #ffbd66; outline-offset: 2px; }
+  & .admin-search:focus-within { outline: 2px solid #ffbd66; }
+  & .mission-emblem span, & .button-light { color: #35234a; }
+  & .ide-panel textarea { background: #231a30; color: #f2eafa; }
+  & :is(.classroom-pdf-viewer iframe, .submission-pdf-preview, .lesson-pdf-preview) {
+    color-scheme: light;
+  }
+}
+:root[data-theme="dark"] .brand-mark { color: #35234a; }
+:root[data-theme="dark"] .continue-card { box-shadow: 0 5px 0 #33253d; }
+:root[data-theme="dark"] .workspace-heading > svg { box-shadow: 0 3px 0 #241b2b; }
+:root[data-theme="dark"] :is(.classroom-select small, .classroom-select span,
+  .classroom-status-row span, .submission-review-copy p, .submission-review-copy small,
+  .submission-review-actions label, .quiz-question-editor > p, .auth-switch) { color: var(--muted); }
+:root[data-theme="dark"] .quiz-question-editor legend { color: var(--accent); }
+
+@media (max-width: 400px) {
+  body { min-width: 0; }
+  .topbar { padding-inline: 12px; column-gap: 6px; }
+  .top-actions { gap: 6px; }
+  .top-actions > .button { padding-inline: 8px; }
+  .brand { font-size: 20px; gap: 6px; }
+}
