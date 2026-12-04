@@ -1,3 +1,4 @@
+import { studentSummary } from '../learning/student-summary';
 import { Controller, Get, Patch, Body, Param, UseGuards, Req, BadRequestException, NotFoundException } from '@nestjs/common';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import type { Request } from 'express';
@@ -40,6 +41,8 @@ export class PublicProfilesController {
   async getPublicProfile(@Param('id') id: string) {
     const [profile] = await this.db.query("SELECT id, display_name AS displayName, bio, role_name AS role FROM UserAccounts WHERE id = ? AND status = 'active' AND role_name IN ('Student','Teacher') LIMIT 1", [id]);
     if (!profile) throw new NotFoundException('Profile not found.');
-    return profile;
+    if (profile.role !== "Student") return profile;
+    const { level, total, completedChallengeCount } = await studentSummary(this.db, profile.id);
+    return { ...profile, summary: { level, completedLessonCount: total, completedChallengeCount } };
   }
 }

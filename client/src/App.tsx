@@ -149,12 +149,13 @@ function App() {
       setClientToken(null);
     }
   };
-  const classroomLink = <Link aria-current={pathname.startsWith("/classrooms") ? "location" : undefined} to="/classrooms">Classroom</Link>;
-  const systemLinks = admin ? <Link to="/admin" aria-current={pathname === "/admin" ? "page" : undefined}>Admin dashboard</Link> : <>
+  const canUpload = admin || user?.role === "Teacher";
+  const systemLinks = <>{admin ? <Link to="/admin" aria-current={pathname === "/admin" ? "page" : undefined}>Admin dashboard</Link> : <>
     <Link aria-current={landing ? "page" : undefined} to="/">Overview</Link>
     <Link aria-current={pathname === "/my-learning" || pathname.startsWith("/lessons/") ? "location" : undefined} to="/my-learning">My learning</Link>
     <Link aria-current={pathname === "/challenges" ? "page" : undefined} to="/challenges">Practice</Link>
-  </>;
+    <Link aria-current={pathname.startsWith("/classrooms") ? "location" : undefined} to="/classrooms">Classroom</Link>
+  </>}{canUpload && <Link to="/upload-a-lesson" aria-current={pathname === "/upload-a-lesson" ? "page" : undefined}>Upload a lesson</Link>}</>;
   const navigationMenu = <div className="story-navigation header-disclosure" data-panel="navigation">
     <button className="story-nav-trigger" type="button" aria-expanded={openPanel === "navigation"} aria-controls="landing-navigation"
       aria-label="Navigation" onClick={() => setOpenPanel(openPanel === "navigation" ? null : "navigation")}>
@@ -167,7 +168,7 @@ function App() {
   return (
     <div className="app-shell">
       <header ref={header} className={landing ? "topbar story-header" : "topbar"}>
-        <Link to="/" className="brand" aria-label="CodeIT home">
+        <Link to="/" className="brand">
           <span className="brand-mark">
             <Braces size={20} />
           </span>
@@ -175,10 +176,7 @@ function App() {
             code<span className="brand-accent">IT</span>
           </span>
         </Link>
-        <nav className={landing ? "story-links" : "main-nav"} aria-label={landing && compact ? "Classroom navigation" : "System navigation"}>
-          {(!landing || !compact) && systemLinks}
-          {classroomLink}
-        </nav>
+        {(!landing || !compact) && <nav className={landing ? "story-links" : "main-nav"} aria-label="System navigation">{systemLinks}</nav>}
         <div className="top-actions">
           <AppearanceControl compact={landing} open={openPanel === "appearance"} onToggle={() => setOpenPanel(openPanel === "appearance" ? null : "appearance")} />
           {user ? (
@@ -256,16 +254,12 @@ function App() {
             />
           }
         />
-        <Route
-          path="/classrooms"
-          element={
-            <ClassroomPage
-              user={user}
-              token={accessToken}
-              setNotice={setNotice}
-            />
-          }
-        />
+        <Route path="/upload-a-lesson" element={!sessionReady ? <main className="page-content">Loading…</main> :
+          canUpload && accessToken ? <main className="classroom-page teaching-page"><TeacherLessonSubmissionPanel key={user?.id} token={accessToken} setNotice={setNotice}/></main> :
+          <Navigate replace to={user ? "/" : "/login"}/>}/>
+        {["/classrooms", "/classrooms/:classroomId/*", "/classrooms/:classroomId/quizzes/new"].map(route =>
+          <Route key={route} path={route} element={<ClassroomPage key={pathname + (user?.id ?? "")} user={user} token={accessToken} setNotice={setNotice}/>}/>
+        )}
         <Route
           path="/classrooms/:classroomId/quizzes/:quizId"
           element={
@@ -279,7 +273,7 @@ function App() {
         <Route
           path="/profile"
           element={
-            <ProfilePage
+            <ProfilePage key={pathname + (user?.id ?? "")}
               user={user}
               token={accessToken}
               onUpdated={setUser}
@@ -290,7 +284,7 @@ function App() {
         <Route
           path="/profiles/:id"
           element={
-            <ProfilePage
+            <ProfilePage key={pathname + (user?.id ?? "")}
               user={user}
               token={accessToken}
               onUpdated={setUser}
@@ -637,6 +631,7 @@ function AuthPage({
 }
 
 type ProfileData = {
+  summary?: { level: number; completedLessonCount: number; completedChallengeCount: number };
   id: string;
   displayName: string;
   bio: string;
@@ -657,6 +652,8 @@ function ProfilePage({
 }) {
   const { id } = useParams();
   const ownProfile = !id;
+  const [attempt, retry] = useState(0);
+  const [progressFailed, setProgressFailed] = useState(false);
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
@@ -665,6 +662,8 @@ function ProfilePage({
     totalPoints: number;
     levelProgressPercent: number;
     expToNextLevel: number;
+    total: number;
+    completedChallengeCount: number;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -672,10 +671,12 @@ function ProfilePage({
   useEffect(() => {
     if (!token) return;
     let active = true;
+    setError("");
+    setProgressFailed(false);
     void Promise.all([
       apiFetch(ownProfile ? "/me" : `/profiles/${encodeURIComponent(id!)}`),
       ownProfile && user?.role === "Student"
-        ? apiFetch("/me/progress")
+        ? apiFetch("/me/progress").catch(() => null)
         : Promise.resolve(null),
     ])
       .then(async ([response, progressResponse]) => {
@@ -690,8 +691,10 @@ function ProfilePage({
         setProfile(result);
         setDisplayName(result.displayName);
         setBio(result.bio ?? "");
-        if (progressResponse?.ok)
-          setLevel((await progressResponse.json()) as typeof level);
+        if (progressResponse?.ok) {
+          const progress = await progressResponse.json();
+          if (active) setLevel(progress);
+        } else if (ownProfile && result.role === "Student") setProgressFailed(true);
       })
       .catch((reason: unknown) => {
         if (active)
@@ -704,7 +707,7 @@ function ProfilePage({
     return () => {
       active = false;
     };
-  }, [token, id, ownProfile, user?.role]);
+  }, [token, id, ownProfile, user?.role, attempt]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -755,6 +758,7 @@ function ProfilePage({
         <p className="profile-error" role="alert">
           {error}
         </p>
+        <button className="text-button" onClick={() => retry(n => n + 1)}>Try again</button>
         <Link to="/classrooms" className="text-button">
           Back to classrooms
         </Link>
@@ -766,6 +770,8 @@ function ProfilePage({
         <p>Loading profile…</p>
       </main>
     );
+  const student = profile.role === "Student";
+  const summary = ownProfile && level ? { level: level.level, completedLessonCount: level.total, completedChallengeCount: level.completedChallengeCount } : profile.summary;
   const editable = ownProfile && ["Student", "Teacher"].includes(profile.role);
   return (
     <main className="profile-page">
@@ -775,11 +781,20 @@ function ProfilePage({
             {profile.displayName.slice(0, 1).toUpperCase()}
           </span>
           <div>
-            <p className="eyebrow">{profile.role.toUpperCase()} PROFILE</p>
+            {(!student || summary) && <p className="eyebrow">{student && summary ? titleForLevel(summary.level) : profile.role.toUpperCase() + " PROFILE"}</p>}
             <h1>{profile.displayName}</h1>
-            <span className="profile-role">{profile.role}</span>
+            {student ? summary && <strong className="student-profile-level">Level {summary.level}</strong> : <span className="profile-role">{profile.role}</span>}
           </div>
         </div>
+        {student && summary && <dl className="profile-totals">
+          <div><dt>Lessons completed</dt><dd>{summary.completedLessonCount}</dd></div>
+          <div><dt>Challenges completed</dt><dd>{summary.completedChallengeCount}</dd></div>
+        </dl>}
+        {student && ownProfile && level && <label className="path-meter profile-exp">
+          <span>{level.totalPoints} total EXP · {level.expToNextLevel} EXP to next level</span>
+          <progress max={100} value={level.levelProgressPercent} aria-label="Progress to next level"/>
+        </label>}
+        {progressFailed && <p role="status">Progress could not load. <button className="text-button" onClick={() => retry(n => n + 1)}>Retry</button></p>}
         {editable ? (
           <form className="profile-form" onSubmit={save}>
             <label>
@@ -819,22 +834,6 @@ function ProfilePage({
           <p className="profile-bio">
             {profile.bio || "This learner has not added a bio yet."}
           </p>
-        )}
-        {ownProfile && profile.role === "Student" && level && (
-          <div className="profile-level">
-            <div>
-              <p className="eyebrow">LEARNING LEVEL</p>
-              <strong>Level {level.level}</strong>
-              <span className="level-title"><Trophy size={14} />{titleForLevel(level.level)}</span>
-              <span>
-                {level.totalPoints} total EXP · {level.expToNextLevel} EXP to
-                next level
-              </span>
-            </div>
-            <div className="level-progress-track">
-              <i style={{ width: `${level.levelProgressPercent}%` }} />
-            </div>
-          </div>
         )}
         {ownProfile && user && (
           <p className="profile-private-note">
@@ -2446,12 +2445,15 @@ type ClassroomLessonPost = {
 };
 
 function ClassroomLessonPostPanel({
-  classroomId,
+  creating, classroomId,
   setNotice,
 }: {
   classroomId: string;
+  creating: boolean;
   setNotice: (message: string) => void;
 }) {
+  const listPath = "/classrooms/" + classroomId + "/materials";
+  const navigate = useNavigate();
   const [posts, setPosts] = useState<ClassroomLessonPost[]>([]);
   const [previewUrl, setPreviewUrl] = useState("");
   const [title, setTitle] = useState("");
@@ -2466,6 +2468,7 @@ function ClassroomLessonPostPanel({
     setPosts((await response.json()) as ClassroomLessonPost[]);
   }
   useEffect(() => {
+    if (creating) return;
     void refresh().catch((error: unknown) =>
       setNotice(
         error instanceof Error
@@ -2496,8 +2499,7 @@ function ClassroomLessonPostPanel({
       setTitle("");
       setDescription("");
       setFile(null);
-      event.currentTarget.reset();
-      await refresh();
+      navigate(listPath);
       setNotice("Lesson posted to this classroom.");
     } catch (error) {
       setNotice(
@@ -2525,18 +2527,9 @@ function ClassroomLessonPostPanel({
   }
   return (
     <section className="classroom-lessons teacher-tool-card">
-      <div className="teacher-tool-heading">
-        <div>
-          <p className="eyebrow">LESSON MATERIALS</p>
-          <h3>Classroom lessons</h3>
-          <p className="classroom-muted">
-            Upload a PDF for students in this classroom and manage posted lessons.
-          </p>
-        </div>
-        <BookOpen size={20} aria-hidden="true" />
-      </div>
-      <h4 className="teacher-tool-subheading">Post a lesson</h4>
-      <form
+      <div className="teaching-heading"><h2>{creating ? "Post material" : "Materials"}</h2>{creating ? <Link to={listPath}>Cancel</Link> : <Link className="button button-primary" to={listPath + "/new"}>Post material</Link>}</div>
+      {creating && <p>Share a PDF with students in this classroom.</p>}
+      {creating && <form
         className="teacher-submission-form"
         onSubmit={(event) => void submit(event)}
       >
@@ -2588,14 +2581,12 @@ function ClassroomLessonPostPanel({
             </>
           ) : (
             <>
-              <Upload size={17} /> Upload lesson to classroom
+              <Upload size={17} /> Post material
             </>
           )}
         </button>
-      </form>
-      <h4 className="teacher-tool-subheading teacher-posted-heading">
-        Posted lessons
-      </h4>
+      </form>}
+      {!creating && <>
       {posts.map((post) => (
         <article className="classroom-lesson-row" key={post.id}>
           <div>
@@ -2640,6 +2631,7 @@ function ClassroomLessonPostPanel({
           </div>
         </div>
       )}
+      </>}
     </section>
   );
 }
@@ -2773,10 +2765,12 @@ const blankQuizQuestion = (): QuizQuestionDraft => ({
 });
 
 function TeacherClassroomQuizzes({
-  classroomId,
+  classroomId, creating, editingId,
   setNotice,
 }: {
   classroomId: string;
+  creating: boolean;
+  editingId?: string;
   setNotice: (message: string) => void;
 }) {
   const [quizzes, setQuizzes] = useState<ClassroomQuiz[]>([]);
@@ -2787,7 +2781,10 @@ function TeacherClassroomQuizzes({
   const [questions, setQuestions] = useState<QuizQuestionDraft[]>([
     blankQuizQuestion(),
   ]);
-  const [editingId, setEditingId] = useState("");
+  const listPath = "/classrooms/" + classroomId + "/quizzes";
+  const navigate = useNavigate();
+  const [editReady, setEditReady] = useState(false);
+  const [editError, setEditError] = useState(false);
   const [results, setResults] = useState<{
     quiz: { title: string };
     results: {
@@ -2808,47 +2805,28 @@ function TeacherClassroomQuizzes({
     setQuizzes((await response.json()) as ClassroomQuiz[]);
   }
   useEffect(() => {
-    void refresh().catch((error: unknown) =>
-      setNotice(
-        error instanceof Error
-          ? error.message
-          : "Could not load classroom quizzes.",
-      ),
-    );
-  }, [classroomId]);
-  function resetForm() {
-    setTitle("");
-    setDescription("");
-    setDueAt("");
-    setTimeLimit("");
-    setQuestions([blankQuizQuestion()]);
-    setEditingId("");
-  }
-  function startEdit(quiz: ClassroomQuiz) {
-    setEditingId(quiz.id);
-    setTitle(quiz.title);
-    setDescription(quiz.description ?? "");
-    setDueAt(quiz.dueAt ? new Date(quiz.dueAt).toISOString().slice(0, 16) : "");
-    setTimeLimit(quiz.timeLimitMinutes ? String(quiz.timeLimitMinutes) : "");
-    void apiFetch(`/classrooms/${classroomId}/quizzes/${quiz.id}/teacher`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Could not load quiz questions.");
-        const data = (await response.json()) as {
-          questions: {
-            prompt: string;
-            choices: { text: string; correct: boolean }[];
-          }[];
-        };
-        setQuestions(data.questions);
-      })
-      .catch((error: unknown) =>
-        setNotice(
-          error instanceof Error
-            ? error.message
-            : "Could not load quiz questions.",
-        ),
-      );
-  }
+    if (creating) return;
+    if (!editingId) {
+      void refresh().catch(() => setNotice("Could not load classroom quizzes."));
+      return;
+    }
+    let current = true;
+    void apiFetch(listPath + "/" + editingId + "/teacher").then(async response => {
+      if (!response.ok) throw Error();
+      const quiz = await response.json() as ClassroomQuiz & { questions: QuizQuestionDraft[] };
+      if (!current) return;
+      setTitle(quiz.title);
+      setDescription(quiz.description ?? "");
+      if (quiz.dueAt) {
+        const date = new Date(quiz.dueAt);
+        setDueAt(new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16));
+      }
+      setTimeLimit(quiz.timeLimitMinutes ? String(quiz.timeLimitMinutes) : "");
+      setQuestions(quiz.questions);
+      setEditReady(true);
+    }).catch(() => { if (current) setEditError(true); });
+    return () => { current = false; };
+  }, [classroomId, creating, editingId, listPath, setNotice]);
   function changeQuestion(
     questionIndex: number,
     update: (question: QuizQuestionDraft) => QuizQuestionDraft,
@@ -2880,8 +2858,7 @@ function TeacherClassroomQuizzes({
       );
       const body = await response.json();
       if (!response.ok) throw new Error(body.message || "Could not save quiz.");
-      resetForm();
-      await refresh();
+      navigate(listPath);
       setNotice(editingId ? "Quiz updated." : "Quiz posted to this classroom.");
     } catch (error) {
       setNotice(
@@ -2908,20 +2885,11 @@ function TeacherClassroomQuizzes({
   }
   return (
     <section className="classroom-quiz-panel teacher-tool-card">
-      <div className="teacher-tool-heading">
-        <div>
-          <p className="eyebrow">ASSESSMENTS</p>
-          <h3>Classroom quizzes</h3>
-          <p className="classroom-muted">
-            Create multiple choice quizzes and review student results.
-          </p>
-        </div>
-        <CircleHelp size={20} aria-hidden="true" />
+      <div className="teaching-heading"><h2>{editingId ? "Edit quiz" : creating ? "Create quiz" : "Quizzes"}</h2>
+        {editingId || creating ? <Link to={listPath}>Cancel</Link> : <Link className="button button-primary" to={listPath + "/new"}>Create quiz</Link>}
       </div>
-      <h4 className="teacher-tool-subheading">
-        {editingId ? "Edit classroom quiz" : "Create a multiple choice quiz"}
-      </h4>
-      <form className="quiz-builder" onSubmit={(event) => void saveQuiz(event)}>
+      {editingId && !editReady && <p role="status">{editError ? "Could not load this quiz." : "Loading quiz…"}</p>}
+      {(creating || editReady) && <form className="quiz-builder" onSubmit={(event) => void saveQuiz(event)}>
         <label>
           Quiz title
           <input
@@ -2981,7 +2949,7 @@ function TeacherClassroomQuizzes({
             <p>Select the radio button beside the correct answer.</p>
             {question.choices.map((choice, choiceIndex) => (
               <div className="quiz-choice-editor" key={choiceIndex}>
-                <input
+                <label className="correct-choice"><input
                   type="radio"
                   name={`correct-${questionIndex}`}
                   checked={choice.correct}
@@ -2995,12 +2963,12 @@ function TeacherClassroomQuizzes({
                     }))
                   }
                   aria-label={`Mark answer ${choiceIndex + 1} as correct`}
-                />
+                /> Correct</label>
                 <input
                   required
                   maxLength={500}
                   value={choice.text}
-                  placeholder={`Answer choice ${choiceIndex + 1}`}
+                  aria-label={`Answer choice ${choiceIndex + 1}`} placeholder={`Answer choice ${choiceIndex + 1}`}
                   onChange={(event) =>
                     changeQuestion(questionIndex, (current) => ({
                       ...current,
@@ -3086,20 +3054,10 @@ function TeacherClassroomQuizzes({
           >
             {busy ? "Saving…" : editingId ? "Save quiz changes" : "Post quiz"}
           </button>
-          {editingId && (
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={resetForm}
-            >
-              Cancel edit
-            </button>
-          )}
+
         </div>
-      </form>
-      <h4 className="teacher-tool-subheading teacher-posted-heading">
-        Posted quizzes
-      </h4>
+      </form>}
+      {!editingId && !creating && <>
       {quizzes.map((quiz) => (
         <article className="classroom-quiz-row" key={quiz.id}>
           <div>
@@ -3121,9 +3079,7 @@ function TeacherClassroomQuizzes({
               View results
             </button>
             {!quiz.attemptCount && (
-              <button className="text-button" onClick={() => startEdit(quiz)}>
-                Edit
-              </button>
+              <Link className="text-button" to={listPath + "/" + quiz.id + "/edit"}>Edit</Link>
             )}
           </div>
         </article>
@@ -3154,6 +3110,7 @@ function TeacherClassroomQuizzes({
           )}
         </div>
       )}
+      </>}
     </section>
   );
 }
@@ -3542,6 +3499,12 @@ function ClassroomPage({
   token: string | null;
   setNotice: (message: string) => void;
 }) {
+  const navigate = useNavigate();
+  const { classroomId } = useParams();
+  const { pathname } = useLocation();
+  const base = "/classrooms/" + classroomId;
+  const [section = "people", action, edit] = pathname.split("/").filter(Boolean).slice(2);
+  const [creating, setCreating] = useState(false);
   const [teacherClasses, setTeacherClasses] = useState<ClassroomSummary[]>([]);
   const [selectedClass, setSelectedClass] = useState<ClassroomDetails | null>(
     null,
@@ -3562,12 +3525,13 @@ function ClassroomPage({
     if (!response.ok) throw new Error("Unable to load your classrooms.");
     const classes = (await response.json()) as ClassroomSummary[];
     setTeacherClasses(classes);
-    const targetId = preferredId ?? selectedClass?.id ?? classes[0]?.id;
+    const targetId = preferredId ?? classroomId;
     if (targetId && classes.some((item) => item.id === targetId)) {
       const detailResponse = await apiFetch(`/classrooms/${targetId}`);
       if (detailResponse.ok)
         setSelectedClass((await detailResponse.json()) as ClassroomDetails);
     } else setSelectedClass(null);
+    if (section !== "challenges" || !targetId) return;
     const challengeResponse = await apiFetch("/challenges?language=all");
     if (challengeResponse.ok)
       setChallenges((await challengeResponse.json()) as Challenge[]);
@@ -3614,7 +3578,7 @@ function ClassroomPage({
       if (!response.ok)
         throw new Error(result.message || "Could not create classroom.");
       setClassName("");
-      await loadTeacher(result.id);
+      navigate("/classrooms/" + result.id);
       setNotice(
         `Classroom created. Share join code ${result.joinCode} with your students.`,
       );
@@ -3756,22 +3720,11 @@ function ClassroomPage({
         <p>Loading classrooms…</p>
       </main>
     );
-  if (user?.role === "Teacher")
-    return (
-      <main className="classroom-page">
-        <header className="workspace-heading">
-          <div>
-            <p className="eyebrow">TEACHER SPACE</p>
-            <h1>Your classrooms</h1>
-            <p className="welcome-subtitle">
-              Create a class, review join requests, and assign coding challenges in
-              any supported language.
-            </p>
-          </div>
-          <GraduationCap aria-hidden="true" />
-        </header>
-        <TeacherLessonSubmissionPanel token={token} setNotice={setNotice} />
-        <form className="classroom-create panel" onSubmit={createClass}>
+  if (classroomId && user?.role !== "Teacher") return <Navigate replace to="/classrooms"/>;
+  if (user?.role === "Teacher") {
+    if (!classroomId) return <main className="classroom-page teaching-page">
+      <header className="teaching-heading"><h1>Your classrooms</h1><button className="button button-primary" aria-expanded={creating} onClick={() => setCreating(!creating)}>{creating ? "Cancel" : "Create classroom"}</button></header>
+      {creating && <form className="classroom-create panel" onSubmit={createClass}>
           <label>
             Classroom name
             <input
@@ -3786,59 +3739,26 @@ function ClassroomPage({
           <button className="button button-primary" disabled={busy}>
             {busy ? "Creating…" : "Create classroom"} <Plus size={16} />
           </button>
-        </form>
-        <div className="classroom-columns">
-          <aside className="classroom-list">
-            {teacherClasses.map((classroom) => (
-              <button
-                key={classroom.id}
-                className={`classroom-select ${selectedClass?.id === classroom.id ? "selected" : ""}`}
-                onClick={() =>
-                  void loadTeacher(classroom.id).catch((error: unknown) =>
-                    setNotice(
-                      error instanceof Error
-                        ? error.message
-                        : "Could not load classroom.",
-                    ),
-                  )
-                }
-              >
-                <strong>{classroom.name}</strong>
-                <small>
-                  {classroom.activeMemberCount} members ·{" "}
-                  {classroom.pendingRequestCount} pending
-                </small>
-                <span>Join code: {classroom.joinCode}</span>
-              </button>
-            ))}
-            {!teacherClasses.length && (
-              <div className="panel classroom-empty">
-                Create your first classroom above.
-              </div>
-            )}
-          </aside>
-          {selectedClass && (
-            <div className="teacher-classroom-workspace">
-              <section className="classroom-detail panel">
-                <div className="panel-heading">
-                  <div>
-                    <p className="eyebrow">CLASSROOM MANAGEMENT</p>
-                    <h2>{selectedClass.name}</h2>
-                  </div>
-                  <button
-                    className="text-button"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(selectedClass.joinCode);
-                      setNotice("Join code copied.");
-                    }}
-                  >
-                    Copy join code
-                  </button>
-                </div>
-                <div className="join-code-card">
-                  <span>STUDENT JOIN CODE</span>
-                  <strong>{selectedClass.joinCode}</strong>
-                </div>
+        </form>}
+      <div className="teaching-directory">{teacherClasses.map(room => <Link className="classroom-select" key={room.id} to={"/classrooms/" + room.id}>
+        <strong>{room.name}</strong><small>{room.activeMemberCount} members · {room.pendingRequestCount} pending requests</small><ArrowRight size={18}/>
+      </Link>)}</div>
+      {!teacherClasses.length && <p>Create a classroom to invite students.</p>}
+    </main>;
+    if (!selectedClass) return <main className="classroom-page teaching-page"><Link to="/classrooms">← Back to classrooms</Link><h1>Classroom unavailable</h1></main>;
+    const sections = ["people", "materials", "quizzes", "challenges"];
+    const list = !action && sections.includes(section);
+    const newItem = (section === "materials" || section === "quizzes") && action === "new" && !edit;
+    const editQuiz = section === "quizzes" && !!action && edit === "edit" && pathname === base + "/quizzes/" + action + "/edit";
+    if (!list && !newItem && !editQuiz) return <Navigate replace to={base}/>;
+    return <main className="classroom-page teaching-page">
+      <Link className="back-link" to="/classrooms">← Back to classrooms</Link>
+      <header className="teaching-heading"><h1>{selectedClass.name}</h1><button className="button button-secondary" onClick={async () => {
+        try { await navigator.clipboard.writeText(selectedClass.joinCode); setNotice("Join code copied."); }
+        catch { setNotice("Join code: " + selectedClass.joinCode); }
+      }}>Copy join code · {selectedClass.joinCode}</button></header>
+      <nav className="teaching-tabs" aria-label="Classroom sections">{sections.map(item => <Link key={item} aria-current={section === item ? "page" : undefined} to={base + "/" + item}>{item}</Link>)}</nav>
+      {section === "people" && <section className="panel teaching-section">
                 <h3>
                   Join requests{" "}
                   <small>{selectedClass.pendingRequests.length}</small>
@@ -3889,6 +3809,8 @@ function ClassroomPage({
                     Approved students appear here.
                   </p>
                 )}
+</section>}
+      {section === "challenges" && <section className="panel teaching-section">
                 <h3>Assigned challenges</h3>
                 <form className="classroom-assign" onSubmit={assignChallenge}>
                   <select
@@ -3934,20 +3856,11 @@ function ClassroomPage({
                 {!selectedClass.activities.length && (
                   <p className="classroom-muted">No challenges assigned yet.</p>
                 )}
-              </section>
-              <ClassroomLessonPostPanel
-                classroomId={selectedClass.id}
-                setNotice={setNotice}
-              />
-              <TeacherClassroomQuizzes
-                classroomId={selectedClass.id}
-                setNotice={setNotice}
-              />
-            </div>
-          )}
-        </div>
-      </main>
-    );
+</section>}
+      {section === "materials" && <ClassroomLessonPostPanel classroomId={classroomId} creating={action === "new"} setNotice={setNotice}/>}
+      {section === "quizzes" && <TeacherClassroomQuizzes classroomId={classroomId} creating={action === "new"} editingId={edit === "edit" ? action : undefined} setNotice={setNotice}/>}
+    </main>;
+  }
   if (user?.role === "Student")
     return (
       <main className="classroom-page">
@@ -4171,11 +4084,9 @@ function TeacherLessonSubmissionPanel({
     <section className="panel teacher-submission-panel">
       <div className="admin-section-heading">
         <div>
-          <p className="eyebrow">SHARE YOUR MATERIAL</p>
-          <h2>Upload a lesson</h2>
+          <h1>Upload a lesson</h1>
           <p className="classroom-muted">
-            An administrator reviews and approves each PDF before it appears for
-            students.
+            Submit a PDF for review. Approved lessons appear in the shared curriculum.
           </p>
         </div>
         <BookOpen size={21} color="#6985e1" />

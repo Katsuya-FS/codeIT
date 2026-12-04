@@ -9,7 +9,7 @@ import { LearningService } from './learning.service';
 @UseGuards(AccessGuard)
 export class LessonsController {
   constructor(private readonly learning: LearningService) {}
-  @Get('lessons') modules(@Req() request: Request & { user: UserAccount }) { return this.learning.listModules(request.user.id); }
+  @Get('lessons') modules() { return this.learning.listModules(); }
   @Get('lessons/:id') lesson(@Req() request: Request & { user: UserAccount }, @Param('id') id: string) { return this.learning.getLesson(request.user.id, id); }
   @Post('lessons/:id/completions') complete(@Req() request: Request & { user: UserAccount }, @Param('id') id: string, @Body() dto: CompleteLessonDto) {
     return this.learning.completeLesson(request.user.id, id, dto.lessonVersionId);

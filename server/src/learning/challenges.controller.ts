@@ -27,7 +27,7 @@ function formatCoachReply(text: string, assessment: { status: 'passed' | 'failed
   const ratings = new Map<string, { score: number; note: string }>();
   let nextStep = '';
   for (const line of cleaned.split('\n').map((item) => item.trim()).filter(Boolean)) {
-    const rating = line.match(/^(Correctness|Readability|Maintainability|Efficiency|Robustness)\s*:\s*(\d+)(?:\s*\/\s*\d+)?\s*[,.:;\-]?\s*(.*)$/i);
+    const rating = line.match(/^(Correctness|Readability|Maintainability|Efficiency|Robustness)\s*:\s*(\d+)(?:\s*\/\s*\d+)?\s*[,.:;-]?\s*(.*)$/i);
     if (rating) {
       ratings.set(rating[1].toLowerCase(), { score: Math.max(1, Math.min(5, Number(rating[2]))), note: rating[3].trim() });
       continue;

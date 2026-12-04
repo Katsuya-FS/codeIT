@@ -1,3 +1,4 @@
+import { studentSummary } from './student-summary';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
@@ -22,7 +23,7 @@ export class LearningService {
     @InjectRepository(LessonCompletion) private readonly completions: Repository<LessonCompletion>,
   ) {}
 
-  async listModules(userId: string) {
+  async listModules() {
     const modules = await this.modules.createQueryBuilder('module').leftJoinAndSelect('module.lessons', 'lesson', 'lesson.status = :published', { published: 'published' })
       .leftJoinAndSelect('lesson.versions', 'version', 'version.status = :versionStatus', { versionStatus: 'published' })
       .where('module.status = :moduleStatus', { moduleStatus: 'published' })
@@ -87,25 +88,14 @@ export class LearningService {
   async getProgress(userId: string) {
     await this.requireStudent(userId);
     const rows = await this.completions.find({ where: { studentUserId: userId }, relations: { lessonVersion: { lesson: { module: true } } }, order: { completedAt: 'DESC' } });
-    const [lessonStats] = await this.dataSource.query('SELECT COUNT(DISTINCT lesson.id) AS total FROM `LessonCompletions` completion INNER JOIN `LessonVersions` version ON version.id = completion.lesson_version_id INNER JOIN `Lessons` lesson ON lesson.id = version.lesson_id WHERE completion.student_user_id = ?', [userId]);
-    const [challengeStats] = await this.dataSource.query('SELECT COUNT(*) AS total FROM `StudentChallengeCompletions` WHERE student_user_id = ?', [userId]);
-    const [availableLessons] = await this.dataSource.query("SELECT COUNT(DISTINCT lesson.id) AS total FROM `Lessons` lesson INNER JOIN `CourseModules` module ON module.id = lesson.module_id INNER JOIN `LessonVersions` version ON version.lesson_id = lesson.id WHERE lesson.status = 'published' AND module.status = 'published' AND version.status = 'published'");
+    const summary = await studentSummary(this.dataSource, userId);
     const [availableChallenges] = await this.dataSource.query("SELECT COUNT(*) AS total FROM `CodingChallenges` WHERE status = 'published'");
-    const [points] = await this.dataSource.query('SELECT COALESCE(SUM(points_delta),0) AS total FROM `PointLedgerEntries` WHERE student_user_id = ?', [userId]);
     const challenges = await this.dataSource.query('SELECT challenge.id, challenge.title, completion.completed_at AS completedAt FROM `StudentChallengeCompletions` completion INNER JOIN `CodingChallenges` challenge ON challenge.id = completion.challenge_id WHERE completion.student_user_id = ? ORDER BY completion.completed_at DESC', [userId]);
-    const total = Number(lessonStats?.total ?? 0);
-    const availableLessonCount = Number(availableLessons?.total ?? 0);
-    const availableChallengeCount = Number(availableChallenges?.total ?? 0);
-    const totalPoints = Number(points?.total ?? 0);
-    const expLevel = Math.floor(totalPoints / 100) + 1;
-    const lessonsComplete = availableLessonCount > 0 && total >= availableLessonCount;
-    const level = expLevel + (lessonsComplete ? 1 : 0);
-    const currentLevelExp = totalPoints % 100;
+    const { currentLevelExp } = summary;
     return {
       completedLessons: rows.map((row) => ({ lessonId: row.lessonVersion.lesson.id, lessonTitle: row.lessonVersion.lesson.title, moduleTitle: row.lessonVersion.lesson.module.title, version: row.lessonVersion.versionNumber, completedAt: row.completedAt })),
       completedChallenges: challenges,
-      total, availableLessonCount, completedChallengeCount: Number(challengeStats?.total ?? 0), availableChallengeCount, totalPoints,
-      level, lessonsComplete, currentLevelExp, nextLevelExp: 100, expToNextLevel: 100 - currentLevelExp,
+      ...summary, availableChallengeCount: Number(availableChallenges.total), nextLevelExp: 100, expToNextLevel: 100 - currentLevelExp,
       levelProgressPercent: currentLevelExp,
     };
   }

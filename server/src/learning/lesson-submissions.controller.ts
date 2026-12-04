@@ -29,7 +29,7 @@ function sendPdf(response: Response, file: { buffer: Buffer; fileName: string })
 
 @Controller()
 @UseGuards(AccessGuard, RolesGuard)
-@RequireRoles('Teacher')
+@RequireRoles('Teacher', 'Admin', 'Super Admin')
 export class TeacherLessonSubmissionsController {
   constructor(private readonly submissions: LessonSubmissionsService) {}
 
@@ -50,7 +50,7 @@ export class TeacherLessonSubmissionsController {
 
   @Get('teacher/lesson-submissions/:id/file')
   async ownFile(@Req() request: Request & { user: UserAccount }, @Param('id') id: string, @Res() response: Response) {
-    sendPdf(response, await this.submissions.teacherFile(id, request.user.id));
+    sendPdf(response, await this.submissions.teacherFile(id, request.user));
   }
 }
 

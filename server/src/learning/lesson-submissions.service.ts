@@ -20,12 +20,12 @@ export class LessonSubmissionsService {
   }
 
   async listPublishedModules(teacher: UserAccount) {
-    await this.requireTeacher(teacher.id);
+    await this.requireUploader(teacher);
     return this.db.query("SELECT id, title, sequence FROM `CourseModules` WHERE status = 'published' ORDER BY sequence ASC");
   }
 
   async listTeacherSubmissions(teacher: UserAccount) {
-    await this.requireTeacher(teacher.id);
+    await this.requireUploader(teacher);
     return this.db.query(`SELECT submission.id, submission.title, submission.description, submission.status,
       submission.original_file_name AS fileName, submission.file_size AS fileSize,
       submission.rejection_reason AS rejectionReason, submission.created_at AS createdAt,
@@ -36,7 +36,7 @@ export class LessonSubmissionsService {
   }
 
   async submit(teacher: UserAccount, body: { title?: string; description?: string; moduleId?: string }, file?: LessonPdfUpload) {
-    await this.requireTeacher(teacher.id);
+    await this.requireUploader(teacher);
     const title = body.title?.trim() ?? ''; const description = body.description?.trim() ?? '';
     if (title.length < 2 || title.length > 180) throw new BadRequestException('Lesson title must be between 2 and 180 characters.');
     if (description.length < 10 || description.length > 5000) throw new BadRequestException('Lesson description must be between 10 and 5,000 characters.');
@@ -128,9 +128,9 @@ export class LessonSubmissionsService {
     return this.readStoredFile(submission.stored_file_name, submission.original_file_name);
   }
 
-  async teacherFile(id: string, teacherId: string) {
-    await this.requireTeacher(teacherId);
-    const [submission] = await this.db.query('SELECT stored_file_name, original_file_name FROM `TeacherLessonSubmissions` WHERE id = ? AND teacher_user_id = ?', [id, teacherId]) as Array<Pick<SubmissionRow, 'stored_file_name' | 'original_file_name'>>;
+  async teacherFile(id: string, teacher: UserAccount) {
+    await this.requireUploader(teacher);
+    const [submission] = await this.db.query('SELECT stored_file_name, original_file_name FROM `TeacherLessonSubmissions` WHERE id = ? AND teacher_user_id = ?', [id, teacher.id]) as Array<Pick<SubmissionRow, 'stored_file_name' | 'original_file_name'>>;
     if (!submission) throw new NotFoundException('Lesson submission not found.');
     return this.readStoredFile(submission.stored_file_name, submission.original_file_name);
   }
@@ -147,8 +147,10 @@ export class LessonSubmissionsService {
     return this.readStoredFile(submission.stored_file_name, submission.original_file_name);
   }
 
-  private async requireTeacher(teacherId: string) {
-    const [teacher] = await this.db.query('SELECT user_id FROM `TeacherProfiles` WHERE user_id = ?', [teacherId]);
+  private async requireUploader(user: UserAccount) {
+    if (user.status === "active" && ["Admin", "Super Admin"].includes(user.roleName)) return;
+    if (user.status !== "active" || user.roleName !== "Teacher") throw new ForbiddenException();
+    const [teacher] = await this.db.query('SELECT user_id FROM `TeacherProfiles` WHERE user_id = ?', [user.id]);
     if (!teacher) throw new ForbiddenException('An approved Teacher profile is required.');
   }
 
