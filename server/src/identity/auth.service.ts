@@ -142,7 +142,7 @@ export class AuthService {
     });
   }
 
-  async listUsers(pageValue = '1', limitValue = '25', role = 'all', searchValue = '') {
+  async listUsers(admin: UserAccount, pageValue = '1', limitValue = '25', role = 'all', searchValue = '') {
     const { page, limit, skip } = this.pagination(pageValue, limitValue);
     if (!['all', 'Student', 'Teacher', 'Admin', 'Super Admin'].includes(role)) throw new BadRequestException('Invalid account role filter.');
     if (searchValue.length > 120) throw new BadRequestException('Account search must be 120 characters or fewer.');
@@ -150,17 +150,19 @@ export class AuthService {
     const query = this.users.createQueryBuilder('user')
       .select(['user.id', 'user.email', 'user.displayName', 'user.roleName', 'user.status', 'user.createdAt'])
       .orderBy('user.createdAt', 'DESC').skip(skip).take(limit);
+    if (admin.roleName !== 'Super Admin') query.andWhere('user.roleName IN (:...managedRoles)', { managedRoles: ['Student', 'Teacher'] });
     if (role !== 'all') query.andWhere('user.roleName = :role', { role });
     if (search) query.andWhere('(LOWER(user.displayName) LIKE LOWER(:search) OR LOWER(user.email) LIKE LOWER(:search))', { search: `%${search}%` });
     const [rows, total] = await query.getManyAndCount();
     return { data: rows, page, limit, total };
   }
 
-  async getUser(id: string) {
+  async getUser(id: string, admin: UserAccount) {
     const user = await this.users.findOne({
       where: { id }, select: { id: true, email: true, displayName: true, roleName: true, status: true, createdAt: true, updatedAt: true },
     });
-    return user ?? null;
+    if (!user || (admin.roleName !== 'Super Admin' && !['Student', 'Teacher'].includes(user.roleName))) return null;
+    return user;
   }
 
   async setUserRole(id: string, roleName: 'Student' | 'Teacher', admin: UserAccount) {
@@ -168,7 +170,7 @@ export class AuthService {
       const accounts = manager.getRepository(UserAccount);
       const user = await accounts.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!user) throw new NotFoundException('Account not found.');
-      if (['Admin', 'Super Admin'].includes(user.roleName)) throw new BadRequestException('Administrator accounts cannot be changed here.');
+      if (!['Student', 'Teacher'].includes(user.roleName)) throw new ForbiddenException('Only Student and Teacher roles can be changed here.');
       if (user.roleName === roleName) return { id: user.id, roleName: user.roleName };
 
       if (roleName === 'Teacher') {
@@ -199,6 +201,9 @@ export class AuthService {
       const accounts = manager.getRepository(UserAccount);
       const user = await accounts.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!user) throw new NotFoundException('Account not found.');
+      if (user.roleName === 'Super Admin' || (user.roleName === 'Admin' && admin.roleName !== 'Super Admin')) {
+        throw new ForbiddenException('You cannot change this account status.');
+      }
       user.status = status;
       await accounts.save(user);
       if (status === 'inactive') {

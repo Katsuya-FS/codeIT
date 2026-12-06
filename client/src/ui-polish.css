@@ -1228,3 +1228,6 @@ body { background: #f7f5f8; }
   .catalog-language-filter { top: 86px; }
   #curriculum, #continue { scroll-margin-top: 100px; }
 }
+.admin-stats.account-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

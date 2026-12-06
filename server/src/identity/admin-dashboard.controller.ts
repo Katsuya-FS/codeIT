@@ -1,6 +1,8 @@
-import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import { DataSource } from 'typeorm';
 import { AccessGuard } from './access.guard';
+import { UserAccount } from './entities/user-account.entity';
 import { RequireRoles } from './roles.decorator';
 import { RolesGuard } from './roles.guard';
 
@@ -8,21 +10,23 @@ type CountRow = { total: string | number };
 
 @Controller('admin/dashboard')
 @UseGuards(AccessGuard, RolesGuard)
-@RequireRoles('Admin', 'Super Admin')
+@RequireRoles('Super Admin')
 export class AdminDashboardController {
   constructor(private readonly db: DataSource) {}
 
   @Get()
-  async summary() {
-    const [accountRows, lessonRows, challengeRows] = await Promise.all([
-      this.db.query("SELECT role_name AS roleName, COUNT(*) AS total FROM `UserAccounts` WHERE role_name IN ('Teacher','Student') GROUP BY role_name") as Promise<Array<{ roleName: string; total: string | number }>>,
+  @RequireRoles('Admin', 'Super Admin')
+  async summary(@Req() request: Request & { user: UserAccount }) {
+    const accountRows = await this.db.query("SELECT role_name AS roleName, COUNT(*) AS total FROM `UserAccounts` WHERE role_name IN ('Teacher','Student') GROUP BY role_name") as Array<{ roleName: string; total: string | number }>;
+    const counts = new Map(accountRows.map((row) => [row.roleName, Number(row.total)]));
+    const accounts = { students: counts.get('Student') ?? 0, teachers: counts.get('Teacher') ?? 0 };
+    if (request.user.roleName === 'Admin') return accounts;
+    const [lessonRows, challengeRows] = await Promise.all([
       this.db.query("SELECT COUNT(DISTINCT lesson.id) AS total FROM `Lessons` lesson INNER JOIN `LessonVersions` version ON version.lesson_id = lesson.id AND version.status = 'published' WHERE lesson.status = 'published'") as Promise<CountRow[]>,
       this.db.query("SELECT COUNT(*) AS total FROM `CodingChallenges` WHERE status = 'published'") as Promise<CountRow[]>,
     ]);
-    const counts = new Map(accountRows.map((row) => [row.roleName, Number(row.total)]));
     return {
-      students: counts.get('Student') ?? 0,
-      teachers: counts.get('Teacher') ?? 0,
+      ...accounts,
       publishedLessons: Number(lessonRows[0]?.total ?? 0),
       publishedChallenges: Number(challengeRows[0]?.total ?? 0),
     };

@@ -97,7 +97,7 @@
   background: var(--canvas);
   color: var(--ink);
 
-  & body, & .auth-wrap, & .catalog-language-filter {
+  & body, & .auth-wrap {
     background: var(--canvas);
     color: var(--ink);
   }

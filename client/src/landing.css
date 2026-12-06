@@ -19,6 +19,9 @@
 .teaching-directory .classroom-select { display:grid; grid-template-columns:1fr auto; gap:4px 12px; padding:18px 20px; text-decoration:none; color:var(--ui-text); }
 .teaching-directory .classroom-select strong { font-size:19px; }
 .teaching-directory .classroom-select svg { grid-area:1/2/3/3; align-self:center; }
+.classroom-pending { margin-top:24px; }
+.classroom-pending .classroom-status-row { flex-wrap:wrap; }
+.teaching-section .classroom-person + .button { margin-top:16px; }
 .teaching-page :is(.teaching-section,.teacher-tool-card,.teacher-submission-panel) { padding:clamp(18px,3vw,32px); background:var(--ui-surface); border:1px solid var(--ui-line); border-radius:16px; }
 .teaching-page :is(.teacher-submission-form,.quiz-builder) { max-width:760px; display:grid; grid-template-columns:minmax(0,1fr); gap:18px; }
 .teaching-page :is(label,legend,small,.button,.text-button,.admin-status,.quiz-question-editor > p,.quiz-score,.classroom-person small) { font-size:.9rem; }

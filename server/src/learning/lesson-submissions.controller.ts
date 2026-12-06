@@ -29,7 +29,7 @@ function sendPdf(response: Response, file: { buffer: Buffer; fileName: string })
 
 @Controller()
 @UseGuards(AccessGuard, RolesGuard)
-@RequireRoles('Teacher', 'Admin', 'Super Admin')
+@RequireRoles('Teacher', 'Super Admin')
 export class TeacherLessonSubmissionsController {
   constructor(private readonly submissions: LessonSubmissionsService) {}
 
@@ -56,7 +56,7 @@ export class TeacherLessonSubmissionsController {
 
 @Controller('admin/dashboard/submissions')
 @UseGuards(AccessGuard, RolesGuard)
-@RequireRoles('Admin', 'Super Admin')
+@RequireRoles('Super Admin')
 export class AdminLessonSubmissionsController {
   constructor(private readonly submissions: LessonSubmissionsService) {}
 

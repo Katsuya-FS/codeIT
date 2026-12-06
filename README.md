@@ -33,6 +33,9 @@ After applying migrations, run `npm --workspace server run bootstrap:admin` once
 
 To create an additional Admin account after migrations, run `npm --workspace server run create:admin` with `ADMIN_EMAIL`, `ADMIN_DISPLAY_NAME`, and `ADMIN_PASSWORD` set in the server environment. The password must be 16–128 characters and is stored as an Argon2id hash. Remove the password from the environment after the command completes. This command creates an `Admin` account; it does not create another Super Admin.
 
+- **Admin** can search student and teacher accounts, switch between the Student and Teacher roles, activate or deactivate those accounts, and review teacher-role requests through the accounts API.
+- **Super Admin** has all Admin permissions, can view administrator accounts and activate or deactivate Admin accounts, and controls lesson review and curriculum publishing. The Super Admin account is provisioned through the bootstrap command and is protected from dashboard role or status changes.
+
 ## Security notes
 
 - Passwords use Argon2id. Refresh tokens are held in an HttpOnly, SameSite=Lax cookie and only their SHA-256 hashes are persisted. Access tokens remain in client memory.

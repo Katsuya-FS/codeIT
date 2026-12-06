@@ -1,4 +1,4 @@
-import { type CourseModule, languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "./learningPath";
+import { type ChallengeProgress, type CourseModule, ChallengeProgressPanel, DashboardTrack, languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "./learningPath";
 import { LandingPage, TrackPage, safeTrackReturn } from "./Landing";
 import AppearanceControl from "./AppearanceControl";
 import { levelUpReward, titleForLevel } from "./levelTitles";
@@ -149,8 +149,8 @@ function App() {
       setClientToken(null);
     }
   };
-  const canUpload = admin || user?.role === "Teacher";
-  const systemLinks = <>{admin ? <Link to="/admin" aria-current={pathname === "/admin" ? "page" : undefined}>Admin dashboard</Link> : <>
+  const canUpload = user?.role === "Teacher" || user?.role === "Super Admin";
+  const systemLinks = <>{admin ? <Link to="/admin" aria-current={pathname === "/admin" ? "page" : undefined}>{user?.role === "Super Admin" ? "Super Admin dashboard" : "Account management"}</Link> : <>
     <Link aria-current={landing ? "page" : undefined} to="/">Overview</Link>
     <Link aria-current={pathname === "/my-learning" || pathname.startsWith("/lessons/") ? "location" : undefined} to="/my-learning">My learning</Link>
     <Link aria-current={pathname === "/challenges" ? "page" : undefined} to="/challenges">Practice</Link>
@@ -296,6 +296,7 @@ function App() {
           path="/admin"
           element={
             <AdminPage
+              key={user ? user.id + user.role : "signed-out"}
               ready={sessionReady}
               user={user}
               token={accessToken}
@@ -994,40 +995,18 @@ function Dashboard({
           <div className="dashboard-paths">{tracks.map(track => {
             const path = languagePath(state.modules, track.slug, state.completed);
             const action = !state.completed || !path.total ? "Explore" : path.finished ? "Review" : path.count ? "Continue" : "Start";
-            return <Link key={track.slug} className="dashboard-track" to={"/learn/" + track.slug}>
-              <img src={track.logo} width={40} height={40} alt=""/>
-              <div><strong>{track.name}</strong>
-                {state.completed && path.total > 0 && <PathMeter name={track.name} count={path.count} total={path.total}/>}
-                {state.catalog.data && !path.total && <small>No lessons yet</small>}
-                <span>{action} {track.name} <ArrowRight size={14}/></span>
-              </div></Link>;
+            return <DashboardTrack
+              key={track.slug}
+              track={track}
+              to={"/learn/" + track.slug}
+              action={action}
+              progress={state.completed && path.total > 0 ? { count: path.count, total: path.total } : undefined}
+              emptyMessage={state.catalog.data && !path.total ? "No lessons yet" : undefined}
+            />;
           })}</div>
         </div>
         <div className="side-stack">
-          <div className="panel activity-panel">
-            <div className="panel-heading">
-              <div>
-                <p className="eyebrow">QUICK PRACTICE</p>
-                <h2>Try a challenge</h2>
-              </div>
-              <span className="practice-icon">
-                <Code2 size={18} />
-              </span>
-            </div>
-            <div className="challenge-card">
-              <div className="challenge-top">
-                <span className="difficulty">
-                  <i /> BEGINNER
-                </span>
-                <span>JAVA · PYTHON · C#</span>
-              </div>
-              <h3>Practice with a challenge</h3>
-              <p>Choose a language track, write code, and check your solution.</p>
-              <Link className="challenge-button" to="/challenges">
-                Explore challenges <ArrowRight size={15} />
-              </Link>
-            </div>
-          </div>
+          <ChallengeProgressPanel token={accessToken} student={student} />
           <div className="panel classroom-prompt">
             <span className="classroom-symbol">
               <GraduationCap size={18} />
@@ -1062,8 +1041,8 @@ function Dashboard({
 type AdminSummary = {
   students: number;
   teachers: number;
-  publishedLessons: number;
-  publishedChallenges: number;
+  publishedLessons?: number;
+  publishedChallenges?: number;
 };
 type AdminAccount = {
   id: string;
@@ -1140,6 +1119,7 @@ function AdminPage({
   token: string | null;
   setNotice: (message: string) => void;
 }) {
+  const superAdmin = user?.role === "Super Admin";
   const [summary, setSummary] = useState<AdminSummary | null>(null);
   const [accounts, setAccounts] =
     useState<AdminPageResult<AdminAccount> | null>(null);
@@ -1152,6 +1132,7 @@ function AdminPage({
     useState<AdminPageResult<AdminSubmission> | null>(null);
   const [roleDrafts, setRoleDrafts] = useState<Record<string, string>>({});
   const [roleBusy, setRoleBusy] = useState<string | null>(null);
+  const [statusBusy, setStatusBusy] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const { hash } = useLocation();
   useEffect(() => {
@@ -1192,15 +1173,15 @@ function AdminPage({
       getAdminData<AdminPageResult<AdminAccount>>(
         adminListPath("/admin/users", 1, "", "all"),
       ),
-      getAdminData<AdminPageResult<AdminLesson>>(
+      superAdmin ? getAdminData<AdminPageResult<AdminLesson>>(
         adminListPath("/admin/dashboard/lessons", 1),
-      ),
-      getAdminData<AdminPageResult<AdminChallenge>>(
+      ) : null,
+      superAdmin ? getAdminData<AdminPageResult<AdminChallenge>>(
         adminListPath("/admin/dashboard/challenges", 1),
-      ),
-      getAdminData<AdminPageResult<AdminSubmission>>(
+      ) : null,
+      superAdmin ? getAdminData<AdminPageResult<AdminSubmission>>(
         "/admin/dashboard/submissions?page=1&limit=25&status=pending",
-      ),
+      ) : null,
     ])
       .then(
         ([
@@ -1232,7 +1213,7 @@ function AdminPage({
     return () => {
       active = false;
     };
-  }, [token, user?.role]);
+  }, [token, user?.role, superAdmin]);
   useEffect(
     () => () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -1257,6 +1238,35 @@ function AdminPage({
       setAccountsBusy(false);
     }
   }
+  async function updateAccountStatus(account: AdminAccount) {
+    const status = account.status === "active" ? "inactive" : "active";
+    setStatusBusy(account.id);
+    setError("");
+    try {
+      const response = await apiFetch(`/admin/users/${account.id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok)
+        throw new Error(result.message || "Could not update this account status.");
+      setAccounts((current) =>
+        current && {
+          ...current,
+          data: current.data.map((row) =>
+            row.id === account.id ? { ...row, status } : row,
+          ),
+        },
+      );
+      setNotice(`${account.displayName}'s account is now ${status}.`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not update this account status.");
+    } finally {
+      setStatusBusy(null);
+    }
+  }
+
   async function updateAccountRole(account: AdminAccount) {
     const roleName = roleDrafts[account.id] ?? account.roleName;
     if (
@@ -1577,10 +1587,11 @@ function AdminPage({
     <main className="admin-page">
       <div className="admin-heading workspace-heading">
         <div>
-          <p className="eyebrow">ADMINISTRATOR CONSOLE</p>
-          <h1>Dashboard</h1>
+          <h1>{superAdmin ? "Super Admin dashboard" : "Account management"}</h1>
           <p className="welcome-subtitle">
-            Account totals and published learning content.
+            {superAdmin
+              ? "Manage accounts, review lesson submissions, and oversee published curriculum."
+              : "Manage student and teacher roles and account access."}
           </p>
         </div>
         <ShieldCheck size={28} />
@@ -1596,7 +1607,7 @@ function AdminPage({
           </button>
         </div>
       )}
-      <section className="admin-stats" aria-label="Platform totals">
+      <section className={superAdmin ? "admin-stats" : "admin-stats account-stats"} aria-label={superAdmin ? "Platform totals" : "Account totals"}>
         <Stat
           icon={<Users />}
           label="REGISTERED STUDENTS"
@@ -1611,7 +1622,7 @@ function AdminPage({
           detail="All account statuses"
           color="green"
         />
-        <Stat
+        {superAdmin && <><Stat
           icon={<BookOpen />}
           label="PUBLISHED LESSONS"
           value={(summary?.publishedLessons ?? 0).toLocaleString()}
@@ -1624,10 +1635,10 @@ function AdminPage({
           value={(summary?.publishedChallenges ?? 0).toLocaleString()}
           detail="Available to learners"
           color="orange"
-        />
+        /></>}
       </section>
 
-      <section className="panel admin-list-panel">
+      {superAdmin && <section className="panel admin-list-panel">
         <div className="admin-section-heading">
           <div>
             <p className="eyebrow">TEACHER PROPOSALS</p>
@@ -1800,14 +1811,13 @@ function AdminPage({
             )}
           </div>
         )}
-      </section>
+      </section>}
 
       <section className="panel admin-list-panel">
         <div className="admin-section-heading">
           <div>
-            <p className="eyebrow">PEOPLE</p>
             <h2>
-              All accounts <small>{accounts?.total ?? 0}</small>
+              {superAdmin ? "All accounts" : "Student and teacher accounts"} <small>{accounts?.total ?? 0}</small>
             </h2>
           </div>
           <form className="admin-filters" onSubmit={accountSearchSubmit}>
@@ -1832,8 +1842,10 @@ function AdminPage({
               <option value="all">All roles</option>
               <option value="Student">Students</option>
               <option value="Teacher">Teachers</option>
-              <option value="Admin">Admins</option>
-              <option value="Super Admin">Super Admins</option>
+              {superAdmin && <>
+                <option value="Admin">Admins</option>
+                <option value="Super Admin">Super Admins</option>
+              </>}
             </select>
             <button className="button button-primary" type="submit">
               Search
@@ -1881,7 +1893,7 @@ function AdminPage({
                         <button
                           className="admin-table-action"
                           disabled={
-                            roleBusy !== null ||
+                            roleBusy !== null || statusBusy !== null ||
                             (roleDrafts[account.id] ?? account.roleName) ===
                               account.roleName
                           }
@@ -1893,9 +1905,21 @@ function AdminPage({
                     )}
                   </td>
                   <td>
-                    <span className={`admin-status status-${account.status}`}>
-                      {account.status}
-                    </span>
+                    <div className="account-role-control">
+                      <span className={`admin-status status-${account.status}`}>
+                        {account.status}
+                      </span>
+                      {account.roleName !== "Super Admin" && (account.roleName !== "Admin" || superAdmin) && (
+                        <button
+                          className="admin-table-action"
+                          aria-label={`${account.status === "active" ? "Deactivate" : "Activate"} account for ${account.displayName}`}
+                          disabled={statusBusy !== null || roleBusy !== null}
+                          onClick={() => void updateAccountStatus(account)}
+                        >
+                          {statusBusy === account.id ? "Saving…" : account.status === "active" ? "Deactivate" : "Activate"}
+                        </button>
+                      )}
+                    </div>
                   </td>
                   <td>{new Date(account.createdAt).toLocaleDateString()}</td>
                 </tr>
@@ -1916,7 +1940,7 @@ function AdminPage({
         />
       </section>
 
-      <div className="admin-content-grid">
+      {superAdmin && <div className="admin-content-grid">
         <section className="panel admin-list-panel">
           <div className="admin-section-heading">
             <div>
@@ -2123,7 +2147,7 @@ function AdminPage({
             onPage={(page) => void loadChallenges(page, challengeSearch)}
           />
         </section>
-      </div>
+      </div>}
     </main>
   );
 }
@@ -2682,7 +2706,7 @@ function StudentClassroomLessons({
     }
   }
   return (
-    <div className="classroom-lessons">
+    <div className="panel teaching-section">
       <h3>Classroom lessons</h3>
       {posts.map((post) => (
         <article className="classroom-lesson-row" key={post.id}>
@@ -3141,7 +3165,7 @@ function StudentClassroomQuizzes({
     );
   }, [classroomId]);
   return (
-    <section className="classroom-quiz-panel">
+    <section className="panel teaching-section">
       <h3>Classroom quizzes</h3>
       {quizzes.map((quiz) => (
         <article className="classroom-quiz-row" key={quiz.id}>
@@ -3429,6 +3453,7 @@ function ClassroomQuizPage({
 }) {
   const { classroomId = "", quizId = "" } = useParams();
   const navigate = useNavigate();
+  const quizzesPath = `/classrooms/${classroomId}/quizzes`;
   if (!token || user?.role !== "Student")
     return (
       <main className="classroom-page">
@@ -3437,9 +3462,9 @@ function ClassroomQuizPage({
       </main>
     );
   return (
-    <main className="classroom-page">
-      <Link to="/classrooms" className="back-link">
-        ← Back to classrooms
+    <main className="classroom-page teaching-page">
+      <Link to={quizzesPath} className="back-link">
+        ← Back to quizzes
       </Link>
       <ClassroomQuizAttempt
         key={`${classroomId}-${quizId}`}
@@ -3453,7 +3478,7 @@ function ClassroomQuizPage({
           questionCount: 0,
         }}
         setNotice={setNotice}
-        onClose={() => navigate("/classrooms")}
+        onClose={() => navigate(quizzesPath)}
       />
     </main>
   );
@@ -3489,6 +3514,69 @@ type StudentClassrooms = {
     requestedAt: string;
   }[];
 };
+
+const classroomSections = ["people", "materials", "quizzes", "challenges"];
+
+function ClassroomHeading({ title, children }: { title: string; children?: ReactNode }) {
+  return <header className="teaching-heading"><h1>{title}</h1>{children}</header>;
+}
+
+function ClassroomDirectoryLink({ id, name, detail }: { id: string; name: string; detail: string }) {
+  return (
+    <Link className="classroom-select" to={`/classrooms/${id}`}>
+      <strong>{name}</strong>
+      <small>{detail}</small>
+      <ArrowRight size={18} aria-hidden="true" />
+    </Link>
+  );
+}
+
+function ClassroomHeader({ id, name, section, children }: {
+  id: string; name: string; section: string; children?: ReactNode;
+}) {
+  return (
+    <>
+      <Link className="back-link" to="/classrooms">← Back to classrooms</Link>
+      <ClassroomHeading title={name}>{children}</ClassroomHeading>
+      <nav className="teaching-tabs" aria-label="Classroom sections">
+        {classroomSections.map((item) => (
+          <Link key={item} aria-current={section === item ? "page" : undefined} to={`/classrooms/${id}/${item}`}>
+            {item}
+          </Link>
+        ))}
+      </nav>
+    </>
+  );
+}
+
+function ClassroomUnavailable() {
+  return (
+    <main className="classroom-page teaching-page">
+      <Link className="back-link" to="/classrooms">← Back to classrooms</Link>
+      <ClassroomHeading title="Classroom unavailable" />
+    </main>
+  );
+}
+
+function ClassroomAssignments({ activities, student = false }: { activities: ClassroomActivity[]; student?: boolean }) {
+  if (!activities.length) return <p className="classroom-muted">No challenges assigned yet.</p>;
+  return activities.map((activity) => (
+    <div className="classroom-assignment" key={activity.id}>
+      <Code2 size={16} aria-hidden="true" />
+      <span>
+        <strong>{activity.title}</strong>
+        <small>
+          {activity.difficulty} · {activity.language === "csharp" ? "C#" : activity.language === "python" ? "Python" : "Java"}
+        </small>
+      </span>
+      {student && (
+        <Link className="assignment-open" to={`/challenges?challenge=${activity.challengeId}&language=${activity.language}`}>
+          Open
+        </Link>
+      )}
+    </div>
+  ));
+}
 
 function ClassroomPage({
   user,
@@ -3688,7 +3776,7 @@ function ClassroomPage({
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.message || "Could not leave this classroom.");
-      await loadStudent();
+      navigate("/classrooms", { replace: true });
     } catch (error) {
       setNotice(
         error instanceof Error
@@ -3720,10 +3808,13 @@ function ClassroomPage({
         <p>Loading classrooms…</p>
       </main>
     );
-  if (classroomId && user?.role !== "Teacher") return <Navigate replace to="/classrooms"/>;
   if (user?.role === "Teacher") {
     if (!classroomId) return <main className="classroom-page teaching-page">
-      <header className="teaching-heading"><h1>Your classrooms</h1><button className="button button-primary" aria-expanded={creating} onClick={() => setCreating(!creating)}>{creating ? "Cancel" : "Create classroom"}</button></header>
+      <ClassroomHeading title="Your classrooms">
+        <button className="button button-primary" aria-expanded={creating} onClick={() => setCreating(!creating)}>
+          {creating ? "Cancel" : "Create classroom"}
+        </button>
+      </ClassroomHeading>
       {creating && <form className="classroom-create panel" onSubmit={createClass}>
           <label>
             Classroom name
@@ -3740,24 +3831,30 @@ function ClassroomPage({
             {busy ? "Creating…" : "Create classroom"} <Plus size={16} />
           </button>
         </form>}
-      <div className="teaching-directory">{teacherClasses.map(room => <Link className="classroom-select" key={room.id} to={"/classrooms/" + room.id}>
-        <strong>{room.name}</strong><small>{room.activeMemberCount} members · {room.pendingRequestCount} pending requests</small><ArrowRight size={18}/>
-      </Link>)}</div>
+      <div className="teaching-directory">
+        {teacherClasses.map((room) => (
+          <ClassroomDirectoryLink
+            key={room.id}
+            id={room.id}
+            name={room.name}
+            detail={`${room.activeMemberCount} members · ${room.pendingRequestCount} pending requests`}
+          />
+        ))}
+      </div>
       {!teacherClasses.length && <p>Create a classroom to invite students.</p>}
     </main>;
-    if (!selectedClass) return <main className="classroom-page teaching-page"><Link to="/classrooms">← Back to classrooms</Link><h1>Classroom unavailable</h1></main>;
-    const sections = ["people", "materials", "quizzes", "challenges"];
-    const list = !action && sections.includes(section);
+    if (!selectedClass) return <ClassroomUnavailable />;
+    const list = !action && classroomSections.some((item) => item === section);
     const newItem = (section === "materials" || section === "quizzes") && action === "new" && !edit;
     const editQuiz = section === "quizzes" && !!action && edit === "edit" && pathname === base + "/quizzes/" + action + "/edit";
     if (!list && !newItem && !editQuiz) return <Navigate replace to={base}/>;
     return <main className="classroom-page teaching-page">
-      <Link className="back-link" to="/classrooms">← Back to classrooms</Link>
-      <header className="teaching-heading"><h1>{selectedClass.name}</h1><button className="button button-secondary" onClick={async () => {
-        try { await navigator.clipboard.writeText(selectedClass.joinCode); setNotice("Join code copied."); }
-        catch { setNotice("Join code: " + selectedClass.joinCode); }
-      }}>Copy join code · {selectedClass.joinCode}</button></header>
-      <nav className="teaching-tabs" aria-label="Classroom sections">{sections.map(item => <Link key={item} aria-current={section === item ? "page" : undefined} to={base + "/" + item}>{item}</Link>)}</nav>
+      <ClassroomHeader id={selectedClass.id} name={selectedClass.name} section={section}>
+        <button className="button button-secondary" onClick={async () => {
+          try { await navigator.clipboard.writeText(selectedClass.joinCode); setNotice("Join code copied."); }
+          catch { setNotice("Join code: " + selectedClass.joinCode); }
+        }}>Copy join code · {selectedClass.joinCode}</button>
+      </ClassroomHeader>
       {section === "people" && <section className="panel teaching-section">
                 <h3>
                   Join requests{" "}
@@ -3837,143 +3934,91 @@ function ClassroomPage({
                     Assign
                   </button>
                 </form>
-                {selectedClass.activities.map((activity) => (
-                  <div className="classroom-assignment" key={activity.id}>
-                    <Code2 size={16} />
-                    <span>
-                      <strong>{activity.title}</strong>
-                      <small>
-                        {activity.difficulty} ·{" "}
-                        {activity.language === "csharp"
-                          ? "C#"
-                          : activity.language === "python"
-                            ? "Python"
-                            : "Java"}
-                      </small>
-                    </span>
-                  </div>
-                ))}
-                {!selectedClass.activities.length && (
-                  <p className="classroom-muted">No challenges assigned yet.</p>
-                )}
+                <ClassroomAssignments activities={selectedClass.activities} />
 </section>}
       {section === "materials" && <ClassroomLessonPostPanel classroomId={classroomId} creating={action === "new"} setNotice={setNotice}/>}
       {section === "quizzes" && <TeacherClassroomQuizzes classroomId={classroomId} creating={action === "new"} editingId={edit === "edit" ? action : undefined} setNotice={setNotice}/>}
     </main>;
   }
-  if (user?.role === "Student")
-    return (
-      <main className="classroom-page">
-        <header className="workspace-heading">
-          <div>
-            <p className="eyebrow">STUDENT SPACE</p>
-            <h1>Your classrooms</h1>
-            <p className="welcome-subtitle">
-              Enter the join code your teacher shared. You’ll appear in the class
-              after they approve your request.
-            </p>
-          </div>
-          <GraduationCap aria-hidden="true" />
-        </header>
-        <form className="classroom-create panel" onSubmit={submitJoinRequest}>
-          <label>
-            Classroom join code
-            <input
-              required
-              minLength={8}
-              maxLength={24}
-              value={joinCode}
-              onChange={(event) => setJoinCode(event.target.value.trim())}
-              placeholder="Enter your teacher’s code"
-            />
-          </label>
-          <button className="button button-primary" disabled={busy}>
-            {busy ? "Sending…" : "Request to join"} <ArrowRight size={16} />
+  if (user?.role === "Student") {
+    if (!classroomId) return (
+      <main className="classroom-page teaching-page">
+        <ClassroomHeading title="Your classrooms">
+          <button className="button button-primary" aria-expanded={creating} onClick={() => setCreating(!creating)}>
+            {creating ? "Cancel" : "Join classroom"}
           </button>
-        </form>
-        <h2 className="classroom-section-title">Pending requests</h2>
-        {studentData.requests.map((request) => (
-          <div className="classroom-status-row" key={request.id}>
-            <strong>{request.classroomName}</strong>
-            <span>Waiting for teacher approval</span>
-          </div>
-        ))}
-        {!studentData.requests.length && (
-          <p className="classroom-muted">No pending requests.</p>
+        </ClassroomHeading>
+        {creating && (
+          <form className="classroom-create panel" onSubmit={submitJoinRequest}>
+            <label>
+              Classroom join code
+              <input
+                required
+                minLength={8}
+                maxLength={24}
+                value={joinCode}
+                onChange={(event) => setJoinCode(event.target.value.trim())}
+                placeholder="Enter your teacher’s code"
+              />
+            </label>
+            <button className="button button-primary" disabled={busy}>
+              {busy ? "Sending…" : "Request to join"} <ArrowRight size={16} />
+            </button>
+          </form>
         )}
-        <h2 className="classroom-section-title">Joined classes</h2>
-        <div className="student-class-grid">
-          {studentData.memberships.map((classroom) => (
-            <article className="panel student-class-card" key={classroom.id}>
-              <div className="panel-heading">
-                <div>
-                  <p className="eyebrow">CLASSROOM</p>
-                  <h2>{classroom.name}</h2>
-                </div>
-                <Users size={18} color="#6985e1" />
-              </div>
-              <p className="classroom-muted">
-                Teacher:{" "}
-                <Link
-                  className="classroom-profile-link"
-                  to={`/profiles/${classroom.teacherId}`}
-                >
-                  {classroom.teacherName}
-                </Link>
-              </p>
-              <StudentClassroomLessons
-                classroomId={classroom.id}
-                setNotice={setNotice}
-              />
-              <StudentClassroomQuizzes
-                classroomId={classroom.id}
-                setNotice={setNotice}
-              />
-              <h3>Assigned challenges</h3>
-              {classroom.activities.map((activity) => (
-                <div className="classroom-assignment" key={activity.id}>
-                  <Code2 size={16} />
-                  <span>
-                    <strong>{activity.title}</strong>
-                    <small>
-                      {activity.difficulty} ·{" "}
-                      {activity.language === "csharp"
-                        ? "C#"
-                        : activity.language === "python"
-                          ? "Python"
-                          : "Java"}
-                    </small>
-                  </span>
-                  <Link
-                    className="assignment-open"
-                    to={`/challenges?challenge=${activity.challengeId}&language=${activity.language}`}
-                  >
-                    Open
-                  </Link>
-                </div>
-              ))}
-              {!classroom.activities.length && (
-                <p className="classroom-muted">No challenges assigned yet.</p>
-              )}
-              <div className="student-class-actions">
-                <button
-                  className="text-button"
-                  disabled={busy}
-                  onClick={() => void leaveClassroom(classroom.id)}
-                >
-                  Leave classroom
-                </button>
-              </div>
-            </article>
+        <div className="teaching-directory">
+          {studentData.memberships.map((room) => (
+            <ClassroomDirectoryLink key={room.id} id={room.id} name={room.name} detail={room.teacherName} />
           ))}
         </div>
         {!studentData.memberships.length && (
-          <div className="panel classroom-empty">
-            When a teacher approves your request, the class will appear here.
-          </div>
+          <p>Joined classrooms appear here after your teacher approves your request.</p>
+        )}
+        {studentData.requests.length > 0 && (
+          <section className="panel teaching-section classroom-pending">
+            <h2>Pending requests</h2>
+            {studentData.requests.map((request) => (
+              <div className="classroom-status-row" key={request.id}>
+                <strong>{request.classroomName}</strong>
+                <span>Waiting for teacher approval</span>
+              </div>
+            ))}
+          </section>
         )}
       </main>
     );
+
+    const room = studentData.memberships.find((membership) => membership.id === classroomId);
+    if (!room) return <ClassroomUnavailable />;
+    if (action || !classroomSections.some((item) => item === section)) return <Navigate replace to={base} />;
+
+    return (
+      <main className="classroom-page teaching-page">
+        <ClassroomHeader id={room.id} name={room.name} section={section} />
+        {section === "people" && (
+          <section className="panel teaching-section">
+            <h3>Teacher</h3>
+            <div className="classroom-person">
+              <Link className="classroom-profile-link" to={`/profiles/${room.teacherId}`}>
+                <strong>{room.teacherName}</strong>
+              </Link>
+            </div>
+            <button className="button button-secondary" disabled={busy} onClick={() => void leaveClassroom(room.id)}>
+              Leave classroom
+            </button>
+          </section>
+        )}
+        {section === "materials" && <StudentClassroomLessons classroomId={room.id} setNotice={setNotice} />}
+        {section === "quizzes" && <StudentClassroomQuizzes classroomId={room.id} setNotice={setNotice} />}
+        {section === "challenges" && (
+          <section className="panel teaching-section">
+            <h3>Assigned challenges</h3>
+            <ClassroomAssignments activities={room.activities} student />
+          </section>
+        )}
+      </main>
+    );
+  }
   return (
     <main className="classroom-page">
       <p className="eyebrow">CLASSROOMS</p>
@@ -4373,17 +4418,13 @@ function LessonPage({
   );
 }
 
-type Challenge = {
-  id: string;
-  language: string;
+type Challenge = ChallengeProgress & {
   title: string;
   statement: string;
   difficulty: string;
   starterCode: string;
   sampleInput: string;
   sampleOutput: string;
-  sequence: number;
-  completed: boolean | number;
 };
 function ChallengePage({
   token,

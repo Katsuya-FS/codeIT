@@ -15,11 +15,11 @@ class RoleDto { @IsIn(['Student', 'Teacher']) role!: 'Student' | 'Teacher'; }
 @RequireRoles('Admin', 'Super Admin')
 export class AccountsController {
   constructor(private readonly auth: AuthService) {}
-  @Get() list(@Query('page') page?: string, @Query('limit') limit?: string, @Query('role') role?: string, @Query('search') search?: string) {
-    return this.auth.listUsers(page, limit, role, search);
+  @Get() list(@Req() request: Request & { user: UserAccount }, @Query('page') page?: string, @Query('limit') limit?: string, @Query('role') role?: string, @Query('search') search?: string) {
+    return this.auth.listUsers(request.user, page, limit, role, search);
   }
-  @Get(':id') async detail(@Param('id') id: string) {
-    const user = await this.auth.getUser(id);
+  @Get(':id') async detail(@Param('id') id: string, @Req() request: Request & { user: UserAccount }) {
+    const user = await this.auth.getUser(id, request.user);
     if (!user) throw new NotFoundException('Account not found.');
     return user;
   }

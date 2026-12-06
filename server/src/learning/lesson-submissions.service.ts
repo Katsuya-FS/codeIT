@@ -148,7 +148,7 @@ export class LessonSubmissionsService {
   }
 
   private async requireUploader(user: UserAccount) {
-    if (user.status === "active" && ["Admin", "Super Admin"].includes(user.roleName)) return;
+    if (user.status === "active" && user.roleName === "Super Admin") return;
     if (user.status !== "active" || user.roleName !== "Teacher") throw new ForbiddenException();
     const [teacher] = await this.db.query('SELECT user_id FROM `TeacherProfiles` WHERE user_id = ?', [user.id]);
     if (!teacher) throw new ForbiddenException('An approved Teacher profile is required.');

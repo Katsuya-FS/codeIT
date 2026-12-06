@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import { apiFetch } from "./api";
 import javaLogo from "./assets/languages/java.svg";
 import pythonLogo from "./assets/languages/python.svg";
@@ -15,8 +17,14 @@ type Progress = {
   completedLessons: { lessonId: string }[]; total: number; completedChallengeCount: number;
   availableLessonCount: number; availableChallengeCount: number; totalPoints: number; level: number; levelProgressPercent: number;
 };
+export type ChallengeProgress = {
+  id: string;
+  language: string;
+  sequence: number;
+  completed: boolean | number;
+};
 
-function useLearningResource<T>(token: string | null, endpoint: string) {
+function useLearningResource<T>(token: string | null, endpoint: string, refreshOnProgress = false) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ owner: string; data?: T; error?: boolean }>();
   useEffect(() => {
@@ -30,18 +38,17 @@ function useLearningResource<T>(token: string | null, endpoint: string) {
     return () => { active = false; };
   }, [endpoint, token, attempt]);
   const retry = useCallback(() => setAttempt(n => n + 1), []);
+  useEffect(() => {
+    if (!token || !refreshOnProgress) return;
+    window.addEventListener("codeit-progress-updated", retry);
+    return () => window.removeEventListener("codeit-progress-updated", retry);
+  }, [token, refreshOnProgress, retry]);
   return { ...(result?.owner === token ? result : undefined), retry };
 }
 
 export function useLearningPath(token: string | null, student: boolean) {
   const catalog = useLearningResource<CourseModule[]>(token, "/lessons");
-  const progress = useLearningResource<Progress>(student ? token : null, "/me/progress");
-  const refresh = progress.retry;
-  useEffect(() => {
-    if (!student || !token) return;
-    window.addEventListener("codeit-progress-updated", refresh);
-    return () => window.removeEventListener("codeit-progress-updated", refresh);
-  }, [student, token, refresh]);
+  const progress = useLearningResource<Progress>(student ? token : null, "/me/progress", true);
   const seen = new Set<string>();
   const modules = [...(catalog.data ?? [])].sort((a,b) => a.sequence - b.sequence).map(module => ({
     ...module, lessons: [...module.lessons].sort((a,b) => a.sequence - b.sequence).filter(lesson => {
@@ -62,9 +69,72 @@ export function languagePath(modules: CourseModule[], slug: string, completed: S
   return { chapters, lessons, count, next, total: lessons.length, finished: lessons.length > 0 && count === lessons.length };
 }
 
-export function PathMeter({ name, count, total }: { name: string; count: number; total: number }) {
-  return <div className="path-meter"><span><b>{count} of {total}</b> lessons completed</span>
-    <progress aria-label={name + " lesson progress"} value={count} max={total}/></div>;
+export function PathMeter({ name, count, total, activity = "lesson" }: {
+  name: string;
+  count: number;
+  total: number;
+  activity?: "lesson" | "challenge";
+}) {
+  return <div className="path-meter"><span><b>{count} of {total}</b> {activity}s completed</span>
+    <progress aria-label={`${name} ${activity} progress`} value={count} max={total}/></div>;
+}
+
+export function DashboardTrack({ track, to, action, progress, emptyMessage }: {
+  track: (typeof tracks)[number];
+  to: string;
+  action: string;
+  progress?: { count: number; total: number; activity?: "lesson" | "challenge" };
+  emptyMessage?: string;
+}) {
+  return (
+    <Link className="dashboard-track" to={to}>
+      <img src={track.logo} width={40} height={40} alt="" />
+      <div>
+        <strong>{track.name}</strong>
+        {progress && <PathMeter name={track.name} {...progress} />}
+        {emptyMessage && <small>{emptyMessage}</small>}
+        <span>{action} {track.name} <ArrowRight size={14} aria-hidden="true" /></span>
+      </div>
+    </Link>
+  );
+}
+
+export function ChallengeProgressPanel({ token, student }: { token: string | null; student: boolean }) {
+  const catalog = useLearningResource<ChallengeProgress[]>(token, "/challenges?language=all", student);
+  return (
+    <section className="panel activity-panel">
+      <div className="panel-heading">
+        <h2>Challenge progress</h2>
+        <Link className="text-button" to="/challenges">
+          Explore challenges <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+      </div>
+      {catalog.error ? (
+        <p role="status">Challenges could not load. <button className="text-button" onClick={catalog.retry}>Retry challenges</button></p>
+      ) : token && !catalog.data && <p role="status">Loading challenges…</p>}
+      <div className="dashboard-paths">
+        {tracks.map((track) => {
+          const challenges = catalog.data?.filter((item) => item.language === track.slug) ?? [];
+          const total = challenges.length;
+          const count = challenges.filter((item) => item.completed).length;
+          const next = student ? challenges.sort((a, b) => a.sequence - b.sequence).find((item) => !item.completed) : undefined;
+          const query = new URLSearchParams({ language: track.slug });
+          if (next) query.set("challenge", next.id);
+          const action = !student || !total ? "Explore" : count === total ? "Review" : count ? "Continue" : "Start";
+          return (
+            <DashboardTrack
+              key={track.slug}
+              track={track}
+              to={`/challenges?${query}`}
+              action={action}
+              progress={student && total > 0 ? { count, total, activity: "challenge" } : undefined}
+              emptyMessage={catalog.data && !total ? "No challenges yet" : undefined}
+            />
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
 export function LearningFeedback({ state, student }: { state: ReturnType<typeof useLearningPath>; student: boolean }) {

@@ -29,6 +29,7 @@ async function main() {
       const users = manager.getRepository(UserAccount); const roles = manager.getRepository(Role);
       for (const [email, displayName, roleName] of [
         ['admin@codeit.local', 'Demo Super Admin', 'Super Admin'],
+        ['staff-admin@codeit.local', 'Demo Admin', 'Admin'],
         ['teacher@codeit.local', 'Demo Teacher', 'Teacher'],
         ['student@codeit.local', 'Demo Student', 'Student'],
       ]) {
