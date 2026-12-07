@@ -1,0 +1,20 @@
+.leaderboard-page { max-width: 960px; margin-inline: auto; }
+.leaderboard { padding: clamp(12px, 3vw, 24px); }
+.leaderboard h2 { margin: 0 0 8px; }
+.leaderboard-description { color: var(--ui-muted); margin: 0 0 16px; }
+.leaderboard-table { width: 100%; border-collapse: collapse; text-align: left; }
+.leaderboard-table th, .leaderboard-table td {
+  padding: 10px clamp(4px, 2vw, 14px);
+  border-bottom: 1px solid var(--ui-line);
+  overflow-wrap: anywhere;
+}
+.leaderboard-table td:first-child, .leaderboard-table td:last-child { font-variant-numeric: tabular-nums; }
+.leaderboard-table :is(td, th):last-child { text-align: right; }
+.leaderboard-table tr[data-viewer] { background: color-mix(in srgb, var(--ui-purple) 10%, transparent); }
+.leaderboard-you { font-size: .8em; font-weight: 600; }
+.leaderboard-pagination:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; }
+.leaderboard-pagination button[aria-disabled="true"] { opacity: .55; cursor: default; }
+
+@media (max-width: 480px) {
+  .leaderboard-table { font-size: .85rem; }
+}

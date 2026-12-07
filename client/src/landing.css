@@ -1,4 +1,11 @@
 :root { --story-header-height:64px; }
+
+::view-transition-group(.language-emblem) { animation-duration: 220ms; animation-timing-function: ease-out; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  ::view-transition { display: none; }
+}
 .profile-totals { display:flex; flex-wrap:wrap; gap:18px 42px; padding:18px 0; border-block:1px solid var(--ui-line); }
 .profile-totals div { display:flex; flex-direction:column-reverse; }
 .profile-totals dt { color:var(--ui-muted); font-size:14px; }

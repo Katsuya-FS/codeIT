@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, ViewTransition } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowDown, ArrowRight, BookOpen, Braces, Code2, Check, Flag, Play, Trophy } from "lucide-react";
 import { languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "./learningPath";
-function LanguageEmblem({ logo }: { logo: string }) {
-  return <span className="track-icon"><img src={logo} alt="" width={48} height={48} /></span>;
+function LanguageEmblem({ logo, slug }: { logo: string; slug: string }) {
+  return <ViewTransition name={`language-emblem-${slug}`} default="none" share="language-emblem">
+    <span className="track-icon"><img src={logo} alt="" width={48} height={48} /></span>
+  </ViewTransition>;
 }
 export function safeTrackReturn(path: string | null) {
   return tracks.some(track => path === "/learn/" + track.slug) ? path : null;
@@ -17,7 +19,7 @@ const steps = [
 export function LandingPage() {
   const [step, setStep] = useState(0);
   const { hash } = useLocation();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
     else window.scrollTo(0, 0);
   }, [hash]);
@@ -39,7 +41,7 @@ export function LandingPage() {
     <section id="how" className="story-how"><h2>How it works</h2><div className="quest-path">{steps.map((item, i) =>
       <article className="quest-step" data-active={step === i} key={item.title}><span><item.icon/></span><div><h3>{item.title}</h3><p>{item.detail}</p></div></article>)}</div></section>
     <section id="languages"><h2>Choose a language</h2><div className="track-grid">{tracks.map(track =>
-      <Link className={"track-card " + track.slug} to={"/learn/" + track.slug} key={track.slug}><LanguageEmblem logo={track.logo}/><h3>{track.name}</h3><p>{track.description}</p><span className="track-action">Explore {track.name} <ArrowRight size={17}/></span></Link>)}</div></section>
+      <Link className={"track-card " + track.slug} to={"/learn/" + track.slug} key={track.slug}><LanguageEmblem logo={track.logo} slug={track.slug}/><h3>{track.name}</h3><p>{track.description}</p><span className="track-action">Explore {track.name} <ArrowRight size={17}/></span></Link>)}</div></section>
     <Link className="track-action" to="/my-learning">My learning <ArrowRight size={17}/></Link>
   </main>;
 }
@@ -49,11 +51,11 @@ export function TrackPage({ ready, token, student }: { ready: boolean; token: st
   const track = tracks.find(item => item.slug === slug);
   const state = useLearningPath(track ? token : null, student);
   const path = languagePath(state.modules, slug ?? "", state.completed);
-  useEffect(() => { window.scrollTo(0, 0); }, [slug]);
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [slug]);
   if (!track) return <main className="story"><h1>Language track unavailable</h1><Link to="/#languages">All languages</Link></main>;
   return <main className="story track-page">
     <Link className="back-link" to="/#languages">← All languages</Link>
-    <header className="path-hero"><LanguageEmblem logo={track.logo}/><div><h1>{track.name} learning path</h1><p>{track.description}</p>
+    <header className="path-hero"><LanguageEmblem logo={track.logo} slug={track.slug}/><div><h1>{track.name} learning path</h1><p>{track.description}</p>
       {state.completed && path.total > 0 && <PathMeter name={track.name} count={path.count} total={path.total}/>}
       {path.next && <Link className="quest-button" to={"/lessons/" + path.next.id}><Play size={16}/> {path.count ? "Continue" : "Start"} · {path.next.title}</Link>}
       {path.finished && <strong className="path-award"><Trophy size={18}/> Track complete</strong>}

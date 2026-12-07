@@ -2,6 +2,8 @@ import { type ChallengeProgress, type CourseModule, ChallengeProgressPanel, Dash
 import { LandingPage, TrackPage, safeTrackReturn } from "./Landing";
 import AppearanceControl from "./AppearanceControl";
 import { levelUpReward, titleForLevel } from "./levelTitles";
+import { Leaderboard, OverallLeaderboard } from "./Leaderboard";
+import { RouteContent } from "./RouteContent";
 import {
   useCallback,
   useEffect,
@@ -155,6 +157,7 @@ function App() {
     <Link aria-current={pathname === "/my-learning" || pathname.startsWith("/lessons/") ? "location" : undefined} to="/my-learning">My learning</Link>
     <Link aria-current={pathname === "/challenges" ? "page" : undefined} to="/challenges">Practice</Link>
     <Link aria-current={pathname.startsWith("/classrooms") ? "location" : undefined} to="/classrooms">Classroom</Link>
+    {(user?.role === "Student" || user?.role === "Teacher") && <Link aria-current={pathname === "/leaderboard" ? "page" : undefined} to="/leaderboard">Leaderboard</Link>}
   </>}{canUpload && <Link to="/upload-a-lesson" aria-current={pathname === "/upload-a-lesson" ? "page" : undefined}>Upload a lesson</Link>}</>;
   const navigationMenu = <div className="story-navigation header-disclosure" data-panel="navigation">
     <button className="story-nav-trigger" type="button" aria-expanded={openPanel === "navigation"} aria-controls="landing-navigation"
@@ -213,7 +216,7 @@ function App() {
         </div>
       </header>
       {user && <CodeItSupport token={accessToken} />}
-      <Routes>
+      <RouteContent><Routes>
         <Route
           path="/login"
           element={
@@ -317,8 +320,9 @@ function App() {
         />
         <Route path="/" element={["#continue", "#curriculum"].includes(hash) ? <Navigate replace to={"/my-learning" + hash} /> : <LandingPage />} />
         <Route path="/learn/:slug" element={<TrackPage student={user?.role === "Student"} ready={sessionReady} token={accessToken} />} />
+        <Route path="/leaderboard" element={<OverallLeaderboard ready={sessionReady} role={user?.role} viewerId={user?.id} />} />
         <Route path="*" element={<Navigate replace to="/" />} />
-      </Routes>
+      </Routes></RouteContent>
       {notice && (
         <div className="toast" role="status">
           {notice}
@@ -3515,7 +3519,7 @@ type StudentClassrooms = {
   }[];
 };
 
-const classroomSections = ["people", "materials", "quizzes", "challenges"];
+const classroomSections = ["people", "materials", "quizzes", "challenges", "leaderboard"];
 
 function ClassroomHeading({ title, children }: { title: string; children?: ReactNode }) {
   return <header className="teaching-heading"><h1>{title}</h1>{children}</header>;
@@ -3855,6 +3859,7 @@ function ClassroomPage({
           catch { setNotice("Join code: " + selectedClass.joinCode); }
         }}>Copy join code · {selectedClass.joinCode}</button>
       </ClassroomHeader>
+      {section === "leaderboard" && <Leaderboard classroomId={selectedClass.id} viewerId={user.id} />}
       {section === "people" && <section className="panel teaching-section">
                 <h3>
                   Join requests{" "}
@@ -3995,6 +4000,7 @@ function ClassroomPage({
     return (
       <main className="classroom-page teaching-page">
         <ClassroomHeader id={room.id} name={room.name} section={section} />
+        {section === "leaderboard" && <Leaderboard classroomId={room.id} viewerId={user.id} />}
         {section === "people" && (
           <section className="panel teaching-section">
             <h3>Teacher</h3>

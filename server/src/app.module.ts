@@ -18,6 +18,7 @@ import { AuthModule } from './identity/auth.module';
 import { HealthController } from './health.controller';
 import { LearningModule } from './learning/learning.module';
 import { ClassroomsModule } from './classrooms/classrooms.module';
+import { GamificationModule } from './gamification/gamification.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { ClassroomsModule } from './classrooms/classrooms.module';
     AuthModule,
     LearningModule,
     ClassroomsModule,
+    GamificationModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
