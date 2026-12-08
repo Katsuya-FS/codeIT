@@ -13,7 +13,8 @@
     "bootstrap:admin": "node -r ts-node/register src/bootstrap-admin.ts",
     "create:admin": "node -r ts-node/register src/create-admin.ts",
     "seed:demo": "node -r ts-node/register src/seed-demo-accounts.ts",
-    "lint": "eslint \"src/**/*.ts\""
+    "lint": "eslint \"src/**/*.ts\"",
+    "test:assistants": "node -r ts-node/register --test test/assistants.test.cjs"
   },
   "dependencies": {
     "argon2": "^0.44.0",

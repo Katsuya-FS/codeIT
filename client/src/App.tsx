@@ -1,6 +1,8 @@
 import { type ChallengeProgress, type CourseModule, ChallengeProgressPanel, DashboardTrack, languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "./learningPath";
 import { LandingPage, TrackPage, safeTrackReturn } from "./Landing";
 import AppearanceControl from "./AppearanceControl";
+import CodeITSupport from "./CodeITSupport";
+import CodingTutor, { type CodingTutorHandle } from "./CodingTutor";
 import { levelUpReward, titleForLevel } from "./levelTitles";
 import { Leaderboard, OverallLeaderboard } from "./Leaderboard";
 import { RouteContent } from "./RouteContent";
@@ -44,7 +46,6 @@ import {
   LockKeyhole,
   LogOut,
   Menu,
-  MessageCircle,
   Play,
   Plus,
   Search,
@@ -219,7 +220,7 @@ function App() {
           {landing && compact && navigationMenu}
         </div>
       </header>
-      {user && <CodeItSupport token={accessToken} />}
+      {user && <CodeITSupport key={user.id + ":" + user.role} token={accessToken} role={user.role} />}
       <RouteContent><Routes>
         <Route
           path="/login"
@@ -2200,172 +2201,6 @@ function AdminPager({
   );
 }
 
-function CodeItSupport({ token }: { token: string | null }) {
-  const [open, setOpen] = useState(false);
-  const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState<
-    Array<{
-      role: "user" | "assistant";
-      text: string;
-      sources?: Array<{ type: string; title: string; url: string }>;
-    }>
-  >([
-    {
-      role: "assistant",
-      text: "Hi! I can help you find information in CodeIT lessons and challenges. What are you working on?",
-    },
-  ]);
-  const [busy, setBusy] = useState(false);
-  const endOfMessages = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    endOfMessages.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, busy, open]);
-
-  async function ask(event: FormEvent) {
-    event.preventDefault();
-    const prompt = question.trim();
-    if (!token || !prompt || busy) return;
-    setMessages((current) => [...current, { role: "user", text: prompt }]);
-    setQuestion("");
-    setBusy(true);
-    try {
-      const response = await apiFetch("/support/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: prompt }),
-      });
-      const payload = (await response.json().catch(() => ({}))) as {
-        answer?: string;
-        sources?: Array<{ type: string; title: string; url: string }>;
-        message?: string;
-      };
-      if (!response.ok)
-        throw new Error(
-          payload.message ||
-            "AI support is temporarily unavailable. Please try again later.",
-        );
-      setMessages((current) => [
-        ...current,
-        {
-          role: "assistant",
-          text:
-            payload.answer || "I couldn’t find an answer in CodeIT content.",
-          sources: payload.sources ?? [],
-        },
-      ]);
-    } catch (error) {
-      setMessages((current) => [
-        ...current,
-        {
-          role: "assistant",
-          text:
-            error instanceof Error
-              ? error.message
-              : "AI support is temporarily unavailable. Please try again later.",
-        },
-      ]);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <aside className="codeit-support">
-      {open && (
-        <section
-          className="codeit-support-panel"
-          aria-label="CodeIT support conversation"
-        >
-          <header>
-            <div className="support-agent-mark">
-              <MessageCircle size={17} />
-            </div>
-            <div className="support-agent-title">
-              <strong>CodeIT Support</strong>
-              <small>Answers from lessons and challenges</small>
-            </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close chat"
-            >
-              <X size={17} />
-            </button>
-          </header>
-          <div className="codeit-support-messages" aria-live="polite">
-            {messages.map((message, index) => (
-              <div
-                key={`${index}-${message.role}`}
-                className={`support-message support-message-${message.role}`}
-              >
-                <span>
-                  {message.role === "assistant" ? "CodeIT Support" : "You"}
-                </span>
-                <p>{message.text}</p>
-                {message.sources?.length ? (
-                  <div className="support-source-links">
-                    {message.sources.map((source, sourceIndex) => (
-                      <Link
-                        key={`${source.title}-${sourceIndex}`}
-                        to={source.url}
-                      >
-                        {source.type === "lesson" ? (
-                          <BookOpen size={12} />
-                        ) : source.type === "challenge" ? (
-                          <Code2 size={12} />
-                        ) : (
-                          <CircleHelp size={12} />
-                        )}{" "}
-                        {source.title}
-                      </Link>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            ))}
-            {busy && (
-              <div className="support-message support-message-assistant">
-                <span>CodeIT Support</span>
-                <p className="support-typing">
-                  <i />
-                  <i />
-                  <i /> Searching CodeIT resources…
-                </p>
-              </div>
-            )}
-            <div ref={endOfMessages} />
-          </div>
-          <form onSubmit={(event) => void ask(event)}>
-            <input
-              maxLength={1000}
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-              placeholder="Write a message…"
-              aria-label="Your message"
-            />
-            <button
-              className="support-send-button"
-              disabled={busy || !question.trim()}
-              aria-label="Send message"
-            >
-              <ArrowRight size={17} />
-            </button>
-          </form>
-          <small className="support-grounding-note">
-            Replies are based only on CodeIT content.
-          </small>
-        </section>
-      )}
-      <button
-        className="codeit-support-toggle"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-      >
-        <MessageCircle size={18} />
-        {open ? "Close chat" : "Support"}
-      </button>
-    </aside>
-  );
-}
 type LessonDetail = {
   id: string;
   title: string;
@@ -4472,9 +4307,7 @@ function ChallengePage({
   const [waitingForInput, setWaitingForInput] = useState(false);
   const [waitingMethod, setWaitingMethod] = useState("next");
   const [interactiveRunning, setInteractiveRunning] = useState(false);
-  const [coachMessages, setCoachMessages] = useState<Array<{ role: "coach" | "you"; text: string; assessment?: { status: "passed" | "failed" | "unavailable"; passed: number; total: number } }>>([]);
-  const [coachQuestion, setCoachQuestion] = useState("");
-  const [coachBusy, setCoachBusy] = useState(false);
+  const tutor = useRef<CodingTutorHandle>(null);
   const activeChallenge = useRef(selectedId);
   useLayoutEffect(() => {
     activeChallenge.current = selectedId;
@@ -4486,23 +4319,6 @@ function ChallengePage({
   function appendTerminal(text: string) {
     terminalRef.current = (terminalRef.current + text).slice(-10_000);
     setTerminal(terminalRef.current);
-  }
-  async function askCoach(question = "", terminalSnapshot = terminalRef.current, submittedSource?: string) {
-    if (!selected || !token || coachBusy) return;
-    const challengeId = selected.id;
-    setCoachBusy(true);
-    if (question) setCoachMessages((current) => [...current, { role: "you", text: question }]);
-    try {
-      const response = await apiFetch(`/challenges/${selected.id}/coach`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: submittedSource ?? sourceFor(selected), terminalOutput: terminalSnapshot.slice(-10_000), conversation: coachMessages.slice(-10).map((entry) => `${entry.role === "you" ? "Learner" : "Coach"}: ${entry.text}`).join("\n").slice(-8_000), ...(question ? { question } : {}) }),
-      });
-      const body = await response.json() as { answer?: string; message?: string; assessment?: { status: "passed" | "failed" | "unavailable"; passed: number; total: number } };
-      if (!response.ok || !body.answer) throw new Error(body.message ?? "AI coaching is temporarily unavailable.");
-      if (activeChallenge.current === challengeId) setCoachMessages((current) => [...current, { role: "coach", text: body.answer!, assessment: body.assessment }]);
-    } catch (error) {
-      if (activeChallenge.current === challengeId) setCoachMessages((current) => [...current, { role: "coach", text: error instanceof Error ? error.message : "AI coaching is temporarily unavailable." }]);
-    } finally { if (activeChallenge.current === challengeId) setCoachBusy(false); }
   }
   useEffect(() => {
     if (!token) return;
@@ -4530,9 +4346,6 @@ function ChallengePage({
     setOutput("");
     setTerminal("");
     terminalRef.current = "";
-    setCoachMessages([]);
-    setCoachQuestion("");
-    setCoachBusy(false);
   }, [selectedId]);
   useEffect(() => {
     if (!sessionId) return;
@@ -4573,7 +4386,7 @@ function ChallengePage({
             if (event.type === "done" || event.type === "error") {
               setInteractiveRunning(false);
               setWaitingForInput(false);
-              void askCoach("", terminalRef.current, source);
+              tutor.current?.review(source, "After run");
             }
           }
           if (data.finished) {
@@ -4649,11 +4462,7 @@ function ChallengePage({
         setOutput(body.output);
         appendTerminal(body.output);
       }
-      void askCoach(
-        "",
-        `${body.output ?? terminalRef.current}\nSubmission result: ${body.message ?? body.status}`,
-        code,
-      );
+      tutor.current?.review(code, "After grading");
     } catch {
       if (activeChallenge.current === selected.id) {
         setMessage("Could not reach the API. Check that the server is running.");
@@ -4933,24 +4742,7 @@ function ChallengePage({
                 </div>
               )}
             </div>
-            <aside className="challenge-coach" aria-label="AI coding coach">
-              <header>
-                <div><Sparkles size={16} /><strong>Code assessment & coaching</strong></div>
-                <button type="button" className="button button-secondary" disabled={coachBusy} onClick={() => void askCoach()}>
-                  {coachBusy ? "Reviewing…" : "Review code"}
-                </button>
-              </header>
-              <p className="challenge-coach-intro">After each run, Gemini assesses the code against this challenge and your five quality criteria. Ratings are practice feedback and do not affect grading.</p>
-              <div className="challenge-coach-messages" aria-live="polite">
-                {!coachMessages.length && <p className="coach-empty">Run the challenge for a rating, evidence, and one improvement for correctness, readability, maintainability, efficiency, and robustness.</p>}
-                {coachMessages.map((entry, index) => <article className={`coach-message coach-message-${entry.role}`} key={`${index}-${entry.role}`}><strong>{entry.role === "you" ? "You" : "Coach"}</strong>{entry.assessment && <div className={`coach-assessment coach-assessment-${entry.assessment.status}`}><strong>{entry.assessment.status === "passed" ? "Verified correct" : entry.assessment.status === "failed" ? "Not yet correct" : "Correctness not verified"}</strong>{entry.assessment.status !== "unavailable" && <span>{entry.assessment.passed}/{entry.assessment.total} challenge checks passed</span>}</div>}<p>{entry.text}</p></article>)}
-                {coachBusy && <p className="coach-working">Reviewing your challenge…</p>}
-              </div>
-              <form className="challenge-coach-form" onSubmit={(event) => { event.preventDefault(); const question = coachQuestion.trim(); if (!question) return; setCoachQuestion(""); void askCoach(question); }}>
-                <textarea aria-label="Ask the coding coach" maxLength={1000} value={coachQuestion} onChange={(event) => setCoachQuestion(event.target.value)} placeholder="Ask for a hint or explain what is confusing…" />
-                <button type="submit" className="button button-primary" disabled={coachBusy || !coachQuestion.trim()}>Ask coach</button>
-              </form>
-            </aside>
+            <CodingTutor key={selected.id} challengeId={selected.id} token={token} readSource={() => sourceFor(selected)} ref={tutor} />
           </section>
         )}
       </div>

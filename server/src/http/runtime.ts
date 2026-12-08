@@ -79,7 +79,7 @@ async function initializeApi() {
     ...teacherLessonSubmissionsRoutes(new TeacherLessonSubmissionsController(submissions)),
     ...adminLessonSubmissionsRoutes(new AdminLessonSubmissionsController(submissions)),
     ...approvedLessonFileRoutes(new ApprovedLessonFileController(submissions)),
-    ...supportChatRoutes(new SupportChatController(db, config)),
+    ...supportChatRoutes(new SupportChatController(config)),
     ...classroomsRoutes(new ClassroomsController(new ClassroomsService(db))),
     ...classroomLessonsRoutes(new ClassroomLessonsController(new ClassroomLessonsService(db, config))),
     ...classroomQuizzesRoutes(new ClassroomQuizzesController(new ClassroomQuizzesService(db))),

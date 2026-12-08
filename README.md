@@ -48,9 +48,13 @@ To create an additional Admin account after migrations, run `npm --workspace ser
 - Lesson PDFs are limited to 10 MiB, validated before storage, and served through authenticated routes. Back up `LESSON_UPLOAD_DIR` alongside the database; the stored PDFs are not tracked in Git.
 - The initial dependency audit reported 18 advisories (15 high, 3 moderate). The available automated fixes required major top-level version changes, so they were not forced; review and resolve these advisories before production deployment.
 
-### Gemini grounded support chat
+### CodeIT Support and Coding Tutor
 
-The authenticated support chat uses Google's Gemini `generateContent` API. Set `GEMINI_API_KEY` in the server environment; `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite` and may be overridden. If the configured model is temporarily rate-limited or unavailable, the server retries with `gemini-3.5-flash-lite`. The API sends the user's current question and a small set of retrieved published lesson/challenge passages or built-in CodeIT help articles. It does not send account details or enable web search. Missing configuration or provider errors are shown in the chat. Gemini API usage is subject to Google's current terms and pricing. Restart the API after changing its environment.
+Set `GEMINI_API_KEY` in the server environment. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`, which is also the fallback for an unavailable configured model. Restart the API after changing the environment.
 
-Challenge pages also use the configured Gemini model for code review and learner questions. After a run or submission, the coach receives the published challenge statement, current source code, recent terminal output (up to 10,000 characters), and a bounded conversation history. It cannot access the operating-system shell or hidden test cases. Reviews provide practice feedback on correctness, readability, maintainability, efficiency, and robustness; only challenge grading determines completion and points.
+CodeIT Support answers questions using an approved help catalog filtered by the signed-in user's current role. Gemini selects eligible help topics, and the server supplies the reply and page links. Support handles product questions and declines action requests and requests for individual records.
+
+Coding Tutor reviews the source snapshot used for the review, run, or submission. It uses the published challenge statement, the submitted source, bounded follow-up context, and aggregate check results. The runner supplies the correctness result. Gemini reviews readability, maintainability, efficiency, and robustness. Grading continues to determine completion and points.
+
+Run `npm --workspace server run test:assistants` for the role, response validation, and rubric regression checks. These tests use local fixtures in place of Gemini.
 

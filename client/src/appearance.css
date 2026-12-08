@@ -104,7 +104,7 @@
   & :is(.topbar, .profile-menu, .footer, .panel, .stat-card, .auth-card,
     .profile-card, .catalog-card, .student-class-card, .classroom-detail,
     .classroom-select, .challenge-choice, .lesson-body, .lesson-pdf-section,
-    .challenge-coach, .codeit-support-panel, .classroom-pdf-viewer,
+    .classroom-pdf-viewer,
     .quiz-attempt-card, .quiz-results, .language-tabs, .submission-review,
     .teacher-tool-card, .classroom-quiz-panel, .classroom-lessons) {
     color: var(--ink);
@@ -115,9 +115,8 @@
     .challenge-card, .bottom-note, .classroom-empty, .join-code-card,
     .teacher-submission-form, .quiz-builder, .quiz-question-editor,
     .quiz-take-question label, .teacher-submission-row, .classroom-status-row,
-    .classroom-assignment, .coach-message p, .support-message-assistant p,
-    .admin-table th, .codeit-support-panel > header, .classroom-pdf-toolbar,
-    .support-source-links a, .codeit-support-panel > form) {
+    .classroom-assignment,
+    .admin-table th, .classroom-pdf-toolbar) {
     background: var(--raised);
     color: var(--ink);
     border-color: var(--line);
@@ -125,24 +124,21 @@
   & :is(.workspace-heading, .student-level-card, .profile-level) {
     border-inline-start-color: var(--accent);
   }
-  & :is(.challenge-coach-messages, .codeit-support-messages) { background: var(--canvas); }
   & :is(.path-item, .catalog-module, .catalog-lesson, .admin-table td, .admin-pager,
     .classroom-person, .teacher-tool-heading, .classroom-lesson-row, .classroom-quiz-row,
-    .quiz-attempt-card > header, .profile-heading, .quiz-take-question,
-    .challenge-coach > header, .challenge-coach-form) { border-color: var(--line); }
+    .quiz-attempt-card > header, .profile-heading, .quiz-take-question) { border-color: var(--line); }
   & :is(.brand, h1, h2, h3, h4, .stat-value, .path-info strong, .catalog-lesson strong,
     .classroom-person strong, .classroom-quiz-row strong, .classroom-lesson-row strong,
     .classroom-assignment strong, .classroom-select strong, .teacher-submission-row strong,
     .quiz-take-question legend, .classroom-pdf-toolbar strong, .admin-table td,
     .admin-table td strong, .auth-form label, .profile-form label, .classroom-create label,
     .teacher-submission-form label, .quiz-builder label, .challenge-choice strong,
-    .challenge-coach > header strong, .bottom-note strong, .profile-menu-name) { color: var(--ink); }
+    .bottom-note strong, .profile-menu-name) { color: var(--ink); }
   & :is(.eyebrow, .auth-subtitle, .profile-bio, .challenge-top, .challenge-card p,
     .classroom-prompt p, .classroom-lesson-row small, .classroom-person small,
     .classroom-assignment small, .classroom-quiz-row small, .admin-cell-subtitle,
-    .admin-pager strong, .admin-table th, .coach-empty, .challenge-coach-intro,
-    .coach-message strong, .support-agent-title small, .support-message > span,
-    .support-grounding-note, .quiz-attempt-card > p, .challenge-choice small,
+    .admin-pager strong, .admin-table th,
+    .quiz-attempt-card > p, .challenge-choice small,
     .teacher-submission-row small, .teacher-submission-form small, .footer) { color: var(--muted); }
   & :is(input:not([type=radio]):not([type=checkbox]), select, textarea, .admin-search) {
     background-color: var(--canvas);
@@ -153,12 +149,12 @@
   & :is(.text-button, .back-link, .challenge-button, .classroom-profile-link,
     .assignment-open, .profile-menu a, .auth-switch a, .profile-role,
     .student-level-card strong, .profile-level strong, .quiz-score, .quiz-final-score strong,
-    .footer a, .profile-menu button, .catalog-lesson, .support-source-links a,
+    .footer a, .profile-menu button, .catalog-lesson,
     .main-nav a[aria-current], .admin-table-action) { color: var(--accent); }
   & :is(.button-secondary, .circle-action, .workspace-heading > svg,
     .profile-avatar, .avatar, .classroom-symbol, .practice-icon, .path-icon,
     .stat-icon, .auth-icon, .catalog-lesson > span, .admin-pager button,
-    .support-agent-mark, .admin-role, .admin-difficulty, .admin-status) {
+    .admin-role, .admin-difficulty, .admin-status) {
     background: var(--lilac);
     color: var(--accent);
     border-color: var(--line);
@@ -171,8 +167,7 @@
     background: var(--lilac);
     border-color: var(--accent);
   }
-  & :is(.button-primary, .language-tabs button.active, .catalog-language-filter button.active,
-    .support-message-user p, .coach-message-you p, .codeit-support-toggle, .support-send-button) {
+  & :is(.button-primary, .language-tabs button.active, .catalog-language-filter button.active) {
     color: #fff;
     background: #684299;
   }
@@ -185,16 +180,16 @@
   & :is(.mini-progress, .level-progress-track) { background: #504658; }
   & :is(.mini-progress, .level-progress-track) i { background: var(--accent); }
   & :is(.auth-form-error, .profile-error, .field-error, .danger-action) { color: #ffb5ad; }
-  & :is(.admin-error, .submission-rejection-note, .coach-assessment-failed, .status-rejected) {
+  & :is(.admin-error, .submission-rejection-note, .status-rejected) {
     background: #44262c;
     color: #ffb5ad;
   }
   & :is(.field-valid, .difficulty) { color: #9de0c2; }
-  & :is(.status-active, .status-approved, .status-published, .coach-assessment-passed) {
+  & :is(.status-active, .status-approved, .status-published) {
     background: #203a32;
     color: #9de0c2;
   }
-  & :is(.status-pending, .coach-assessment-unavailable) { background: #483724; color: #ffd396; }
+  & .status-pending { background: #483724; color: #ffd396; }
   & :focus-visible { outline: 3px solid #ffbd66; outline-offset: 2px; }
   & .admin-search:focus-within { outline: 2px solid #ffbd66; }
   & .mission-emblem span, & .button-light { color: #35234a; }

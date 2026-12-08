@@ -321,49 +321,6 @@ textarea {
 .terminal-input-row { padding-top: 12px; }
 .terminal-actions { padding-top: 12px; margin-top: 12px; }
 
-.challenge-coach {
-  position: sticky;
-  top: 18px;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  max-height: min(760px, calc(100vh - 36px));
-  overflow: hidden;
-  border: 1px solid var(--ui-line);
-  border-radius: 13px;
-  background: #fff;
-  box-shadow: 0 8px 24px #24133b12;
-}
-.challenge-coach > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 13px;
-  border-bottom: 1px solid var(--ui-line);
-}
-.challenge-coach > header > div { display: flex; align-items: center; gap: 7px; color: var(--ui-purple); }
-.challenge-coach > header strong { color: #35234a; font-size: 13px; }
-.challenge-coach > header .button { padding: 8px 10px; font-size: 11px; }
-.challenge-coach-intro { margin: 0; padding: 11px 14px; color: #665b70; font-size: 12px; line-height: 1.6; }
-.challenge-coach-messages { display: flex; flex: 1; flex-direction: column; gap: 12px; min-height: 190px; overflow: auto; padding: 14px; background: #faf9fc; }
-.coach-empty, .coach-working { margin: auto 0; color: #6f6579; font-size: 12px; line-height: 1.65; }
-.coach-working { margin: 0; color: var(--ui-purple); }
-.coach-message { display: grid; gap: 4px; max-width: 100%; }
-.coach-message strong { color: #6f617b; font-size: 11px; }
-.coach-message p { margin: 0; padding: 11px 12px; border: 1px solid #ece7f0; border-radius: 9px; background: #fff; color: #40374b; font-size: 12px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
-.coach-assessment { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; padding: 10px 12px; border: 1px solid; border-radius: 9px; font-size: 12px; line-height: 1.5; }
-.coach-assessment strong { font-size: 13px; }
-.coach-assessment span { font-size: 12px; }
-.coach-assessment-passed { border-color: #b9dfce; background: #eff9f3; color: #17653e; }
-.coach-assessment-failed { border-color: #f0c9c9; background: #fff4f3; color: #9b3434; }
-.coach-assessment-unavailable { border-color: #ead9b2; background: #fffaf0; color: #76520b; }
-.coach-message-you p { border-color: #5d3891; background: #5d3891; color: #fff; }
-.challenge-coach-form { display: grid; gap: 9px; padding: 13px; border-top: 1px solid var(--ui-line); }
-.challenge-coach-form textarea { min-height: 84px; resize: vertical; padding: 10px 12px; border: 1px solid #e5dfeb; border-radius: 8px; font: 12px/1.6 Inter, sans-serif; }
-.challenge-coach-form textarea::placeholder { color: #766b80; opacity: 1; }
-.challenge-coach-form .button { justify-self: end; padding: 9px 12px; font-size: 11px; }
-
 .ide-actions {
   font-size: 12px;
 }
@@ -759,7 +716,6 @@ textarea {
 
 @media (max-width: 1100px) {
   .challenge-workspace { grid-template-columns: minmax(0, 1fr); }
-  .challenge-coach { position: static; max-height: 470px; }
 }
 
 @media (max-width: 760px) {
@@ -1163,8 +1119,7 @@ body { background: #f7f5f8; }
 .teacher-tool-heading, .admin-section-heading { margin-bottom: 16px; }
 .teacher-tool-subheading, .classroom-detail > h3 { font-family: var(--heading-font); }
 .quiz-builder label, .quiz-builder input:not([type=radio]), .quiz-builder textarea,
-.quiz-take-question label, .teacher-submission-form label, .support-message p,
-.challenge-coach-messages p { font-size: .875rem; }
+.quiz-take-question label, .teacher-submission-form label { font-size: .875rem; }
 .lesson-body { font-size: 1rem; line-height: 1.75; padding: var(--panel-pad); }
 .ide-problem h2 { font: 700 1.2rem/1.4 var(--heading-font); }
 .ide-problem > p:not(.eyebrow), .ide-problem-examples pre { font-size: .875rem; }
