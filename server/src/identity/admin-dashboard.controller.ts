@@ -1,26 +1,18 @@
-import { BadRequestException, Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
-import type { Request } from 'express';
+import { route } from '../http/route';
+import { BadRequestException } from '../http/errors';
 import { DataSource } from 'typeorm';
-import { AccessGuard } from './access.guard';
 import { UserAccount } from './entities/user-account.entity';
-import { RequireRoles } from './roles.decorator';
-import { RolesGuard } from './roles.guard';
 
 type CountRow = { total: string | number };
 
-@Controller('admin/dashboard')
-@UseGuards(AccessGuard, RolesGuard)
-@RequireRoles('Super Admin')
 export class AdminDashboardController {
   constructor(private readonly db: DataSource) {}
 
-  @Get()
-  @RequireRoles('Admin', 'Super Admin')
-  async summary(@Req() request: Request & { user: UserAccount }) {
+  async summary(user: UserAccount) {
     const accountRows = await this.db.query("SELECT role_name AS roleName, COUNT(*) AS total FROM `UserAccounts` WHERE role_name IN ('Teacher','Student') GROUP BY role_name") as Array<{ roleName: string; total: string | number }>;
     const counts = new Map(accountRows.map((row) => [row.roleName, Number(row.total)]));
     const accounts = { students: counts.get('Student') ?? 0, teachers: counts.get('Teacher') ?? 0 };
-    if (request.user.roleName === 'Admin') return accounts;
+    if (user.roleName === 'Admin') return accounts;
     const [lessonRows, challengeRows] = await Promise.all([
       this.db.query("SELECT COUNT(DISTINCT lesson.id) AS total FROM `Lessons` lesson INNER JOIN `LessonVersions` version ON version.lesson_id = lesson.id AND version.status = 'published' WHERE lesson.status = 'published'") as Promise<CountRow[]>,
       this.db.query("SELECT COUNT(*) AS total FROM `CodingChallenges` WHERE status = 'published'") as Promise<CountRow[]>,
@@ -32,8 +24,7 @@ export class AdminDashboardController {
     };
   }
 
-  @Get('lessons')
-  async lessons(@Query('page') pageValue = '1', @Query('limit') limitValue = '10', @Query('search') searchValue = '', @Query('status') status = 'all', @Query('language') language = 'all') {
+  async lessons(pageValue = '1', limitValue = '10', searchValue = '', status = 'all', language = 'all') {
     const { page, limit, offset } = this.pagination(pageValue, limitValue);
     const search = searchValue.trim();
     if (search.length > 120) throw new BadRequestException('Content search must be 120 characters or fewer.');
@@ -56,8 +47,7 @@ export class AdminDashboardController {
     return { data: rows, page, limit, total: Number(countRows[0]?.total ?? 0) };
   }
 
-  @Get('challenges')
-  async challenges(@Query('page') pageValue = '1', @Query('limit') limitValue = '10', @Query('search') searchValue = '', @Query('language') language = 'all') {
+  async challenges(pageValue = '1', limitValue = '10', searchValue = '', language = 'all') {
     const { page, limit, offset } = this.pagination(pageValue, limitValue);
     const search = searchValue.trim();
     if (search.length > 120) throw new BadRequestException('Content search must be 120 characters or fewer.');
@@ -82,3 +72,9 @@ export class AdminDashboardController {
     return { page, limit, offset: (page - 1) * limit };
   }
 }
+
+export const adminDashboardRoutes = (controller: AdminDashboardController) => [
+  route('GET', '/admin/dashboard', { auth: ['Admin', 'Super Admin'] }, ({ user }) => controller.summary(user())),
+  route('GET', '/admin/dashboard/lessons', { auth: ['Super Admin'] }, ({ query }) => controller.lessons(query('page'), query('limit'), query('search'), query('status'), query('language'))),
+  route('GET', '/admin/dashboard/challenges', { auth: ['Super Admin'] }, ({ query }) => controller.challenges(query('page'), query('limit'), query('search'), query('language'))),
+];

@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/errors';
+import type { ServerEnvironment } from '../config/environment';
+import { lessonUploadDirectory } from '../config/server-directory';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, join } from 'node:path';
 import { DataSource } from 'typeorm';
 import { UserAccount } from '../identity/entities/user-account.entity';
 
@@ -10,13 +11,11 @@ export type LessonPdfUpload = { buffer: Buffer; size: number; originalname: stri
 type SubmissionRow = { id: string; teacher_user_id: string; module_id: string; stored_file_name: string; original_file_name: string; status: string; [key: string]: unknown };
 const maxPdfBytes = 10 * 1024 * 1024;
 
-@Injectable()
 export class LessonSubmissionsService {
   private readonly uploadDirectory: string;
 
-  constructor(private readonly db: DataSource, config: ConfigService) {
-    const serverDirectory = resolve(__dirname, '../..');
-    this.uploadDirectory = resolve(serverDirectory, config.get<string>('LESSON_UPLOAD_DIR') || './uploads/lesson-submissions');
+  constructor(private readonly db: DataSource, config: ServerEnvironment) {
+    this.uploadDirectory = lessonUploadDirectory(config.LESSON_UPLOAD_DIR);
   }
 
   async listPublishedModules(teacher: UserAccount) {

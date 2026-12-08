@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/errors';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { UserAccount } from '../identity/entities/user-account.entity';
@@ -6,7 +6,6 @@ import { UserAccount } from '../identity/entities/user-account.entity';
 type QuizQuestionInput = { prompt?: string; choices?: { text?: string; correct?: boolean }[] };
 type QuizInput = { title?: string; description?: string; dueAt?: string | null; timeLimitMinutes?: number | null; questions?: QuizQuestionInput[] };
 
-@Injectable()
 export class ClassroomQuizzesService {
   constructor(private readonly db: DataSource) {}
 

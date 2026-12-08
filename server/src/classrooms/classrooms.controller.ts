@@ -1,58 +1,46 @@
-import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
-import type { Request } from 'express';
-import { AccessGuard } from '../identity/access.guard';
-import { RequireRoles } from '../identity/roles.decorator';
-import { RolesGuard } from '../identity/roles.guard';
+import { route } from '../http/route';
 import { UserAccount } from '../identity/entities/user-account.entity';
 import { CreateClassroomActivityDto } from './dto/create-classroom-activity.dto';
 import { CreateClassroomDto } from './dto/create-classroom.dto';
 import { JoinClassroomDto } from './dto/join-classroom.dto';
 import { ClassroomsService } from './classrooms.service';
 
-@Controller('classrooms')
-@UseGuards(AccessGuard, RolesGuard)
 export class ClassroomsController {
   constructor(private readonly classrooms: ClassroomsService) {}
 
-  @Post()
-  @RequireRoles('Teacher')
-  create(@Req() req: Request & { user: UserAccount }, @Body() dto: CreateClassroomDto) { return this.classrooms.create(req.user, dto.name); }
+  create(user: UserAccount, dto: CreateClassroomDto) { return this.classrooms.create(user, dto.name); }
 
-  @Get('teacher')
-  @RequireRoles('Teacher')
-  teacherList(@Req() req: Request & { user: UserAccount }) { return this.classrooms.listForTeacher(req.user); }
+  teacherList(user: UserAccount) { return this.classrooms.listForTeacher(user); }
 
-  @Get('student')
-  @RequireRoles('Student')
-  studentList(@Req() req: Request & { user: UserAccount }) { return this.classrooms.studentDashboard(req.user); }
+  studentList(user: UserAccount) { return this.classrooms.studentDashboard(user); }
 
-  @Post('join-requests')
-  @RequireRoles('Student')
-  join(@Req() req: Request & { user: UserAccount }, @Body() dto: JoinClassroomDto) { return this.classrooms.requestJoin(req.user, dto.classCode); }
+  join(user: UserAccount, dto: JoinClassroomDto) { return this.classrooms.requestJoin(user, dto.classCode); }
 
-  @Get(':classroomId')
-  @RequireRoles('Teacher')
-  detail(@Req() req: Request & { user: UserAccount }, @Param('classroomId') id: string) { return this.classrooms.getForTeacher(req.user, id); }
+  detail(user: UserAccount, id: string) { return this.classrooms.getForTeacher(user, id); }
 
-  @Post(':classroomId/join-requests/:requestId/approve')
-  @RequireRoles('Teacher')
-  approve(@Req() req: Request & { user: UserAccount }, @Param('classroomId') classroomId: string, @Param('requestId') requestId: string) {
-    return this.classrooms.decideRequest(req.user, classroomId, requestId, true);
+  approve(user: UserAccount, classroomId: string, requestId: string) {
+    return this.classrooms.decideRequest(user, classroomId, requestId, true);
   }
 
-  @Post(':classroomId/join-requests/:requestId/reject')
-  @RequireRoles('Teacher')
-  reject(@Req() req: Request & { user: UserAccount }, @Param('classroomId') classroomId: string, @Param('requestId') requestId: string) {
-    return this.classrooms.decideRequest(req.user, classroomId, requestId, false);
+  reject(user: UserAccount, classroomId: string, requestId: string) {
+    return this.classrooms.decideRequest(user, classroomId, requestId, false);
   }
 
-  @Post(':classroomId/leave')
-  @RequireRoles('Student')
-  leave(@Req() req: Request & { user: UserAccount }, @Param('classroomId') classroomId: string) { return this.classrooms.leave(req.user, classroomId); }
+  leave(user: UserAccount, classroomId: string) { return this.classrooms.leave(user, classroomId); }
 
-  @Post(':classroomId/assignments')
-  @RequireRoles('Teacher')
-  assign(@Req() req: Request & { user: UserAccount }, @Param('classroomId') classroomId: string, @Body() dto: CreateClassroomActivityDto) {
-    return this.classrooms.assignChallenge(req.user, classroomId, dto.challengeId);
+  assign(user: UserAccount, classroomId: string, dto: CreateClassroomActivityDto) {
+    return this.classrooms.assignChallenge(user, classroomId, dto.challengeId);
   }
 }
+
+export const classroomsRoutes = (controller: ClassroomsController) => [
+  route('POST', '/classrooms', { auth: ['Teacher'] }, async ({ user, dto }) => controller.create(user(), await dto(CreateClassroomDto))),
+  route('GET', '/classrooms/teacher', { auth: ['Teacher'] }, ({ user }) => controller.teacherList(user())),
+  route('GET', '/classrooms/student', { auth: ['Student'] }, ({ user }) => controller.studentList(user())),
+  route('POST', '/classrooms/join-requests', { auth: ['Student'] }, async ({ user, dto }) => controller.join(user(), await dto(JoinClassroomDto))),
+  route('GET', '/classrooms/:classroomId', { auth: ['Teacher'] }, ({ user, param }) => controller.detail(user(), param('classroomId'))),
+  route('POST', '/classrooms/:classroomId/join-requests/:requestId/approve', { auth: ['Teacher'] }, ({ user, param }) => controller.approve(user(), param('classroomId'), param('requestId'))),
+  route('POST', '/classrooms/:classroomId/join-requests/:requestId/reject', { auth: ['Teacher'] }, ({ user, param }) => controller.reject(user(), param('classroomId'), param('requestId'))),
+  route('POST', '/classrooms/:classroomId/leave', { auth: ['Student'] }, ({ user, param }) => controller.leave(user(), param('classroomId'))),
+  route('POST', '/classrooms/:classroomId/assignments', { auth: ['Teacher'] }, async ({ user, param, dto }) => controller.assign(user(), param('classroomId'), await dto(CreateClassroomActivityDto))),
+];

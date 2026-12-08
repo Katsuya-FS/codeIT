@@ -1,19 +1,19 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { BadRequestException, ForbiddenException, NotFoundException } from '../http/errors';
+import type { ServerEnvironment } from '../config/environment';
+import { lessonUploadDirectory } from '../config/server-directory';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, join } from 'node:path';
 import { DataSource } from 'typeorm';
 import { UserAccount } from '../identity/entities/user-account.entity';
 
 export type ClassroomPdf = { buffer: Buffer; size: number; originalname: string };
 const maxBytes = 10 * 1024 * 1024;
 
-@Injectable()
 export class ClassroomLessonsService {
   private readonly directory: string;
-  constructor(private readonly db: DataSource, config: ConfigService) {
-    this.directory = resolve(__dirname, '../..', config.get<string>('LESSON_UPLOAD_DIR') || './uploads/lesson-submissions');
+  constructor(private readonly db: DataSource, config: ServerEnvironment) {
+    this.directory = lessonUploadDirectory(config.LESSON_UPLOAD_DIR);
   }
 
   async listTeacher(teacher: UserAccount, classroomId: string) {

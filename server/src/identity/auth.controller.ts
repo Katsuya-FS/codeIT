@@ -1,44 +1,48 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { Throttle } from '@nestjs/throttler';
-import type { Request, Response } from 'express';
+import type { ServerResponse } from 'node:http';
+import { serialize } from 'cookie';
+import { route } from '../http/route';
+import type { ServerEnvironment } from '../config/environment';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 
-@Controller('auth')
 export class AuthController {
   private readonly cookieOptions;
-  constructor(private readonly auth: AuthService, config: ConfigService) {
-    this.cookieOptions = { httpOnly: true, secure: config.get('NODE_ENV') === 'production', sameSite: 'lax' as const, path: '/api/v1/auth' };
+  constructor(private readonly auth: AuthService, config: ServerEnvironment) {
+    this.cookieOptions = { httpOnly: true, secure: config.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/api/v1/auth' };
   }
 
-  @Post('register')
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  async register(@Body() dto: RegisterDto, @Res({ passthrough: true }) response: Response) {
+  async register(dto: RegisterDto, response: ServerResponse) {
     return this.respond(await this.auth.register(dto), response);
   }
-  @Post('login')
-  @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  async login(@Body() dto: LoginDto, @Res({ passthrough: true }) response: Response) {
+
+  async login(dto: LoginDto, response: ServerResponse) {
     return this.respond(await this.auth.login(dto), response);
   }
-  @Post('refresh')
-  @HttpCode(HttpStatus.OK)
-  async refresh(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
-    const token = request.cookies?.codeit_refresh as string | undefined;
-    if (!token) return this.auth.refresh('');
-    return this.respond(await this.auth.refresh(token), response);
+
+  async refresh(refreshToken: string | undefined, response: ServerResponse) {
+    return this.respond(await this.auth.refresh(refreshToken ?? ''), response);
   }
-  @Post('logout')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async logout(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
-    await this.auth.logout(request.cookies?.codeit_refresh as string | undefined);
-    response.clearCookie('codeit_refresh', this.cookieOptions);
+
+  async logout(refreshToken: string | undefined, response: ServerResponse) {
+    await this.auth.logout(refreshToken);
+    response.setHeader('Set-Cookie', serialize('codeit_refresh', '', { ...this.cookieOptions, expires: new Date(1) }));
   }
-  private respond(result: Awaited<ReturnType<AuthService['login']>>, response: Response) {
-    response.cookie('codeit_refresh', result.refreshToken, { ...this.cookieOptions, maxAge: 30 * 86_400_000 });
+
+  private respond(result: Awaited<ReturnType<AuthService['login']>>, response: ServerResponse) {
+    const maxAge = 30 * 86_400;
+    response.setHeader('Set-Cookie', serialize('codeit_refresh', result.refreshToken, {
+      ...this.cookieOptions,
+      maxAge,
+      expires: new Date(Date.now() + maxAge * 1000),
+    }));
     return { accessToken: result.accessToken, user: result.user };
   }
 }
+
+export const authRoutes = (controller: AuthController) => [
+  route('POST', '/auth/register', { limit: 5 }, async ({ dto, response }) => controller.register(await dto(RegisterDto), response)),
+  route('POST', '/auth/login', { limit: 5, status: 200 }, async ({ dto, response }) => controller.login(await dto(LoginDto), response)),
+  route('POST', '/auth/refresh', { status: 200 }, ({ cookie, response }) => controller.refresh(cookie('codeit_refresh'), response)),
+  route('POST', '/auth/logout', { status: 204 }, ({ cookie, response }) => controller.logout(cookie('codeit_refresh'), response)),
+];

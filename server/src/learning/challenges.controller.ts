@@ -1,12 +1,9 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, ServiceUnavailableException, UseGuards } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { Throttle } from '@nestjs/throttler';
+import { route } from '../http/route';
+import { BadRequestException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '../http/errors';
+import type { ServerEnvironment } from '../config/environment';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
-import type { Request } from 'express';
-import { AccessGuard } from '../identity/access.guard';
 import { UserAccount } from '../identity/entities/user-account.entity';
-
 function formatCoachReply(text: string, assessment: { status: 'passed' | 'failed' | 'unavailable'; passed: number; total: number }): string {
   const cleaned = text
     .replace(/```[\w-]*\s*([\s\S]*?)```/g, '$1')
@@ -53,35 +50,27 @@ function formatCoachReply(text: string, assessment: { status: 'passed' | 'failed
   });
   return [verdict, ...rubric, ...(nextStep ? [`Next step: ${nextStep}`] : [])].join('\n');
 }
-
-@Controller('challenges')
-@UseGuards(AccessGuard)
 export class ChallengesController {
-  constructor(private readonly db: DataSource, private readonly config: ConfigService) {}
-
+  constructor(private readonly db: DataSource, private readonly config: ServerEnvironment) {}
   private runnerConfig() {
-    const url = this.config.get<string>('JAVA_RUNNER_URL'); const token = this.config.get<string>('JAVA_RUNNER_TOKEN');
+    const url = this.config.JAVA_RUNNER_URL; const token = this.config.JAVA_RUNNER_TOKEN;
     if (!url || !token) throw new ServiceUnavailableException('The local code interpreter is not configured.');
     return { url: url.replace(/\/$/, ''), token };
   }
-
-  private async ensureRunnable(request: Request & { user: UserAccount }, id: string) {
-    const [profile] = await this.db.query('SELECT user_id FROM StudentProfiles WHERE user_id = ? LIMIT 1', [request.user.id]);
+  private async ensureRunnable(user: UserAccount, id: string) {
+    const [profile] = await this.db.query('SELECT user_id FROM StudentProfiles WHERE user_id = ? LIMIT 1', [user.id]);
     if (!profile) throw new ForbiddenException('A learner profile is required.');
     const [challenge] = await this.db.query('SELECT id, language FROM CodingChallenges WHERE id = ? AND status = ?', [id, 'published']);
     if (!challenge) throw new NotFoundException('Challenge not found.');
     return challenge as { id: string; language: string };
   }
-
-  @Post(':id/coach')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  async coach(@Req() request: Request & { user: UserAccount }, @Param('id') id: string, @Body() body: { code?: string; terminalOutput?: string; conversation?: string; question?: string }) {
-    const challenge = await this.ensureRunnable(request, id);
+  async coach(user: UserAccount, id: string, body: { code?: string; terminalOutput?: string; conversation?: string; question?: string }) {
+    const challenge = await this.ensureRunnable(user, id);
     if (typeof body.code !== 'string' || body.code.length > 50_000) throw new BadRequestException('Provide source code under 50,000 characters.');
     if (typeof body.terminalOutput !== 'string' || body.terminalOutput.length > 10_000) throw new BadRequestException('Provide terminal output under 10,000 characters.');
     if (body.conversation !== undefined && (typeof body.conversation !== 'string' || body.conversation.length > 8_000)) throw new BadRequestException('Keep conversation context under 8,000 characters.');
     if (body.question !== undefined && (typeof body.question !== 'string' || body.question.length > 1_000)) throw new BadRequestException('Keep your question under 1,000 characters.');
-    const apiKey = this.config.get<string>('GEMINI_API_KEY');
+    const apiKey = this.config.GEMINI_API_KEY;
     if (!apiKey) throw new ServiceUnavailableException('AI coaching is not configured yet. Add GEMINI_API_KEY to the server environment.');
     const [details] = await this.db.query('SELECT language, title, statement FROM CodingChallenges WHERE id = ? AND status = ?', [id, 'published']);
     if (!details) throw new NotFoundException('Challenge not found.');
@@ -109,7 +98,7 @@ export class ChallengesController {
         }
       }
     } catch { /* Keep code-quality coaching available if local evaluation is unavailable. */ }
-    const configuredModel = this.config.get<string>('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
+    const configuredModel = this.config.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     const models = [...new Set([configuredModel, 'gemini-3.5-flash-lite'])];
     const context = `Challenge: ${details.title} (${challenge.language})\nProblem statement:\n${String(details.statement).slice(0, 5000)}\n\n${evaluation}\n\nLearner code:\n${body.code}\n\nRecent terminal output:\n${body.terminalOutput || '(No terminal output yet)'}`;
     let answer = '';
@@ -132,11 +121,8 @@ export class ChallengesController {
     if (!answer) throw new ServiceUnavailableException('Gemini is temporarily unavailable. Please try again later.');
     return { answer, assessment };
   }
-
-  @Post(':id/run')
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  async run(@Req() request: Request & { user: UserAccount }, @Param('id') id: string, @Body() body: { code?: string; input?: string }) {
-    const challenge = await this.ensureRunnable(request, id);
+  async run(user: UserAccount, id: string, body: { code?: string; input?: string }) {
+    const challenge = await this.ensureRunnable(user, id);
     if (typeof body.code !== 'string' || body.code.length > 50_000) throw new BadRequestException('Provide source code under 50,000 characters.');
     if (typeof body.input !== 'string' || body.input.length > 10_000) throw new BadRequestException('Provide standard input under 10,000 characters.');
     const { url, token } = this.runnerConfig();
@@ -152,15 +138,12 @@ export class ChallengesController {
       throw new ServiceUnavailableException('The local code interpreter could not be reached. Restart the app with npm run dev.');
     }
   }
-
-  @Post(':id/interactive-sessions')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  async startInteractiveSession(@Req() request: Request & { user: UserAccount }, @Param('id') id: string, @Body() body: { code?: string }) {
-    const challenge = await this.ensureRunnable(request, id);
+  async startInteractiveSession(user: UserAccount, id: string, body: { code?: string }) {
+    const challenge = await this.ensureRunnable(user, id);
     if (typeof body.code !== 'string' || body.code.length > 50_000) throw new BadRequestException('Provide source code under 50,000 characters.');
     const { url, token } = this.runnerConfig();
     try {
-      const response = await fetch(`${url}/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ ownerId: request.user.id, language: challenge.language, code: body.code }), signal: AbortSignal.timeout(12_000) });
+      const response = await fetch(`${url}/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ ownerId: user.id, language: challenge.language, code: body.code }), signal: AbortSignal.timeout(12_000) });
       const result = await response.json() as { sessionId?: string; message?: string; error?: string };
       if (!response.ok || !result.sessionId) throw new Error(result.message ?? result.error ?? 'Could not start an interactive session.');
       return { sessionId: result.sessionId };
@@ -169,12 +152,10 @@ export class ChallengesController {
       throw new ServiceUnavailableException('The local code interpreter could not be reached. Restart the app with npm run dev.');
     }
   }
-
-  @Get('interactive-sessions/:sessionId/events')
-  async interactiveEvents(@Req() request: Request & { user: UserAccount }, @Param('sessionId') sessionId: string, @Query('cursor') cursor = '0') {
+  async interactiveEvents(user: UserAccount, sessionId: string, cursor = '0') {
     const { url, token } = this.runnerConfig();
     try {
-      const response = await fetch(`${url}/sessions/${encodeURIComponent(sessionId)}/events?ownerId=${encodeURIComponent(request.user.id)}&cursor=${encodeURIComponent(cursor)}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5_000) });
+      const response = await fetch(`${url}/sessions/${encodeURIComponent(sessionId)}/events?ownerId=${encodeURIComponent(user.id)}&cursor=${encodeURIComponent(cursor)}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5_000) });
       const result = await response.json() as { events?: unknown[]; finished?: boolean; message?: string };
       if (!response.ok) throw new NotFoundException(result.message ?? 'Interactive session not found.');
       return result;
@@ -183,14 +164,11 @@ export class ChallengesController {
       throw new ServiceUnavailableException('The local code interpreter could not be reached.');
     }
   }
-
-  @Post('interactive-sessions/:sessionId/input')
-  @Throttle({ default: { limit: 60, ttl: 60_000 } })
-  async interactiveInput(@Req() request: Request & { user: UserAccount }, @Param('sessionId') sessionId: string, @Body() body: { input?: string }) {
+  async interactiveInput(user: UserAccount, sessionId: string, body: { input?: string }) {
     if (typeof body.input !== 'string' || body.input.length > 1000) throw new BadRequestException('Enter input under 1,000 characters.');
     const { url, token } = this.runnerConfig();
     try {
-      const response = await fetch(`${url}/sessions/${encodeURIComponent(sessionId)}/input?ownerId=${encodeURIComponent(request.user.id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ input: body.input }), signal: AbortSignal.timeout(5_000) });
+      const response = await fetch(`${url}/sessions/${encodeURIComponent(sessionId)}/input?ownerId=${encodeURIComponent(user.id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ input: body.input }), signal: AbortSignal.timeout(5_000) });
       const result = await response.json() as { accepted?: boolean; message?: string };
       if (!response.ok) throw new BadRequestException(result.message ?? 'The program is not waiting for input.');
       return result;
@@ -199,18 +177,14 @@ export class ChallengesController {
       throw new ServiceUnavailableException('The local code interpreter could not be reached.');
     }
   }
-
-  @Delete('interactive-sessions/:sessionId')
-  async endInteractiveSession(@Req() request: Request & { user: UserAccount }, @Param('sessionId') sessionId: string) {
+  async endInteractiveSession(user: UserAccount, sessionId: string) {
     const { url, token } = this.runnerConfig();
     try {
-      await fetch(`${url}/sessions/${encodeURIComponent(sessionId)}?ownerId=${encodeURIComponent(request.user.id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5_000) });
+      await fetch(`${url}/sessions/${encodeURIComponent(sessionId)}?ownerId=${encodeURIComponent(user.id)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5_000) });
       return { ended: true };
     } catch { throw new ServiceUnavailableException('The local code interpreter could not be reached.'); }
   }
-
-  @Get()
-  async list(@Req() request: Request & { user: UserAccount }, @Query('language') language = 'java') {
+  async list(user: UserAccount, language = 'java') {
     if (!['java', 'python', 'csharp', 'all'].includes(language)) throw new BadRequestException('Choose Java, Python, C#, or all languages.');
     const challenges = await this.db.query(`SELECT challenge.id, challenge.language, challenge.title, challenge.statement, challenge.difficulty,
       challenge.starter_code AS starterCode, challenge.sample_input AS sampleInput,
@@ -218,23 +192,20 @@ export class ChallengesController {
       IF(completion.id IS NULL, 0, 1) AS completed
       FROM CodingChallenges challenge
       LEFT JOIN StudentChallengeCompletions completion ON completion.challenge_id = challenge.id AND completion.student_user_id = ?
-      WHERE challenge.status = ? AND (? = 'all' OR challenge.language = ?) ORDER BY challenge.language, challenge.sequence`, [request.user.id, 'published', language, language]);
+      WHERE challenge.status = ? AND (? = 'all' OR challenge.language = ?) ORDER BY challenge.language, challenge.sequence`, [user.id, 'published', language, language]);
     return challenges.map((challenge: { completed: number | string | boolean }) => ({
       ...challenge,
       completed: Number(challenge.completed) === 1,
     }));
   }
-
-  @Post(':id/submissions')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  async submit(@Req() request: Request & { user: UserAccount }, @Param('id') id: string, @Body() body: { code?: string; input?: string }) {
-    const [profile] = await this.db.query('SELECT user_id FROM StudentProfiles WHERE user_id = ? LIMIT 1', [request.user.id]);
+  async submit(user: UserAccount, id: string, body: { code?: string; input?: string }) {
+    const [profile] = await this.db.query('SELECT user_id FROM StudentProfiles WHERE user_id = ? LIMIT 1', [user.id]);
     if (!profile) throw new ForbiddenException('A learner profile is required.');
     const [challenge] = await this.db.query('SELECT id, language FROM CodingChallenges WHERE id = ? AND status = ?', [id, 'published']);
     if (!challenge) throw new NotFoundException('Challenge not found.');
     if (typeof body.code !== 'string' || body.code.length > 50_000) throw new BadRequestException('Provide source code under 50,000 characters.');
     if (typeof body.input !== 'string' || body.input.length > 10_000) throw new BadRequestException('Provide standard input under 10,000 characters.');
-    const runnerUrl = this.config.get<string>('JAVA_RUNNER_URL'); const runnerToken = this.config.get<string>('JAVA_RUNNER_TOKEN');
+    const runnerUrl = this.config.JAVA_RUNNER_URL; const runnerToken = this.config.JAVA_RUNNER_TOKEN;
     if (!runnerUrl || !runnerToken) throw new ServiceUnavailableException('The local code interpreter is not configured.');
     const cases = await this.db.query('SELECT input_data AS input, expected_output AS expected FROM ChallengeTestCases WHERE challenge_id = ? ORDER BY is_sample DESC', [id]);
     try {
@@ -251,11 +222,11 @@ export class ChallengesController {
         const award = await this.db.transaction(async (manager) => {
           await manager.query(
             'INSERT IGNORE INTO `StudentChallengeCompletions` (`id`,`student_user_id`,`challenge_id`) VALUES (?,?,?)',
-            [randomUUID(), request.user.id, id],
+            [randomUUID(), user.id, id],
           );
           const pointsInsert = await manager.query(
             'INSERT IGNORE INTO `PointLedgerEntries` (`id`,`student_user_id`,`source_type`,`source_id`,`points_delta`) VALUES (?,?,?,?,5)',
-            [randomUUID(), request.user.id, 'challenge', id],
+            [randomUUID(), user.id, 'challenge', id],
           ) as { affectedRows?: number };
           return Number(pointsInsert.affectedRows ?? 0) === 1 ? 5 : 0;
         });
@@ -267,3 +238,14 @@ export class ChallengesController {
     }
   }
 }
+
+export const challengesRoutes = (controller: ChallengesController) => [
+  route('POST', '/challenges/:id/coach', { auth: true, limit: 10 }, ({ user, param, body }) => controller.coach(user(), param('id'), body())),
+  route('POST', '/challenges/:id/run', { auth: true, limit: 30 }, ({ user, param, body }) => controller.run(user(), param('id'), body())),
+  route('POST', '/challenges/:id/interactive-sessions', { auth: true, limit: 10 }, ({ user, param, body }) => controller.startInteractiveSession(user(), param('id'), body())),
+  route('GET', '/challenges/interactive-sessions/:sessionId/events', { auth: true }, ({ user, param, query }) => controller.interactiveEvents(user(), param('sessionId'), query('cursor'))),
+  route('POST', '/challenges/interactive-sessions/:sessionId/input', { auth: true, limit: 60 }, ({ user, param, body }) => controller.interactiveInput(user(), param('sessionId'), body())),
+  route('DELETE', '/challenges/interactive-sessions/:sessionId', { auth: true }, ({ user, param }) => controller.endInteractiveSession(user(), param('sessionId'))),
+  route('GET', '/challenges', { auth: true }, ({ user, query }) => controller.list(user(), query('language'))),
+  route('POST', '/challenges/:id/submissions', { auth: true, limit: 10 }, ({ user, param, body }) => controller.submit(user(), param('id'), body())),
+];

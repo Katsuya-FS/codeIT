@@ -1,26 +1,24 @@
 import { studentSummary } from './student-summary';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/errors';
 import { randomUUID } from 'node:crypto';
 import { DataSource, DeepPartial, ObjectLiteral, Repository } from 'typeorm';
-import { StudentProfile } from '../identity/entities/student-profile.entity';
+import type { StudentProfile } from '../identity/entities/student-profile.entity';
 import { CreateLessonDto } from './dto/create-lesson.dto';
 import { CreateModuleDto } from './dto/create-module.dto';
 import { CreateVersionDto } from './dto/create-version.dto';
-import { CourseModule } from './entities/course-module.entity';
-import { Lesson } from './entities/lesson.entity';
-import { LessonCompletion } from './entities/lesson-completion.entity';
-import { LessonVersion } from './entities/lesson-version.entity';
+import type { CourseModule } from './entities/course-module.entity';
+import type { Lesson } from './entities/lesson.entity';
+import type { LessonCompletion } from './entities/lesson-completion.entity';
+import type { LessonVersion } from './entities/lesson-version.entity';
 
-@Injectable()
 export class LearningService {
   constructor(
     private readonly dataSource: DataSource,
-    @InjectRepository(StudentProfile) private readonly students: Repository<StudentProfile>,
-    @InjectRepository(CourseModule) private readonly modules: Repository<CourseModule>,
-    @InjectRepository(Lesson) private readonly lessons: Repository<Lesson>,
-    @InjectRepository(LessonVersion) private readonly versions: Repository<LessonVersion>,
-    @InjectRepository(LessonCompletion) private readonly completions: Repository<LessonCompletion>,
+    private readonly students: Repository<StudentProfile>,
+    private readonly modules: Repository<CourseModule>,
+    private readonly lessons: Repository<Lesson>,
+    private readonly versions: Repository<LessonVersion>,
+    private readonly completions: Repository<LessonCompletion>,
   ) {}
 
   async listModules() {
@@ -72,7 +70,7 @@ export class LearningService {
         'INSERT IGNORE INTO `LessonCompletions` (`id`,`student_user_id`,`lesson_version_id`) VALUES (?,?,?)',
         [randomUUID(), userId, versionId],
       ) as { affectedRows?: number };
-      const completion = await manager.getRepository(LessonCompletion).findOneByOrFail({ studentUserId: userId, lessonVersionId: versionId });
+      const completion = await manager.getRepository<LessonCompletion>('LessonCompletions').findOneByOrFail({ studentUserId: userId, lessonVersionId: versionId });
       const reward = await manager.query(
         'INSERT IGNORE INTO `PointLedgerEntries` (`id`,`student_user_id`,`source_type`,`source_id`,`points_delta`) VALUES (?,?,?,?,5)',
         [randomUUID(), userId, 'lesson', lessonId],
@@ -115,13 +113,13 @@ export class LearningService {
   }
   async publishVersion(versionId: string) {
     return this.dataSource.transaction(async (manager) => {
-      const version = await manager.getRepository(LessonVersion).createQueryBuilder('version').setLock('pessimistic_write').where('version.id = :versionId', { versionId }).getOne();
+      const version = await manager.getRepository<LessonVersion>('LessonVersions').createQueryBuilder('version').setLock('pessimistic_write').where('version.id = :versionId', { versionId }).getOne();
       if (!version) throw new NotFoundException('Lesson version not found.');
       version.status = 'published'; version.publishedAt = new Date();
-      const lesson = await manager.getRepository(Lesson).findOneByOrFail({ id: version.lessonId });
+      const lesson = await manager.getRepository<Lesson>('Lessons').findOneByOrFail({ id: version.lessonId });
       lesson.status = 'published';
-      await manager.getRepository(Lesson).save(lesson);
-      await manager.getRepository(LessonVersion).save(version);
+      await manager.getRepository<Lesson>('Lessons').save(lesson);
+      await manager.getRepository<LessonVersion>('LessonVersions').save(version);
       return { id: version.id, lessonId: lesson.id, versionNumber: version.versionNumber, status: version.status, publishedAt: version.publishedAt };
     });
   }

@@ -1,44 +1,40 @@
+import { route } from '../http/route';
 import { studentSummary } from '../learning/student-summary';
-import { Controller, Get, Patch, Body, Param, UseGuards, Req, BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '../http/errors';
 import { IsString, MaxLength, MinLength } from 'class-validator';
-import type { Request } from 'express';
 import { DataSource } from 'typeorm';
 import { UserAccount } from './entities/user-account.entity';
-import { AccessGuard } from './access.guard';
 
 class UpdateProfileDto {
   @IsString() @MinLength(2) @MaxLength(80) displayName!: string;
   @IsString() @MaxLength(500) bio!: string;
 }
 
-@Controller('me')
-@UseGuards(AccessGuard)
 export class MeController {
   constructor(private readonly db: DataSource) {}
 
-  @Get()
-  getProfile(@Req() request: Request & { user: UserAccount }) {
-    const user = request.user;
+  getProfile(user: UserAccount) {
     return { id: user.id, email: user.email, displayName: user.displayName, bio: user.bio ?? '', role: user.roleName };
   }
 
-  @Patch('profile')
-  async updateProfile(@Req() request: Request & { user: UserAccount }, @Body() body: UpdateProfileDto) {
-    if (!['Student', 'Teacher'].includes(request.user.roleName)) throw new BadRequestException('Only student and teacher profiles can be customized.');
+  async updateProfile(user: UserAccount, body: UpdateProfileDto) {
+    if (!['Student', 'Teacher'].includes(user.roleName)) throw new BadRequestException('Only student and teacher profiles can be customized.');
     const displayName = body.displayName.trim();
     if (displayName.length < 2) throw new BadRequestException('Display name must contain at least two characters.');
-    await this.db.query('UPDATE UserAccounts SET display_name = ?, bio = ? WHERE id = ?', [displayName, body.bio.trim(), request.user.id]);
-    return { id: request.user.id, displayName, bio: body.bio.trim(), role: request.user.roleName };
+    await this.db.query('UPDATE UserAccounts SET display_name = ?, bio = ? WHERE id = ?', [displayName, body.bio.trim(), user.id]);
+    return { id: user.id, displayName, bio: body.bio.trim(), role: user.roleName };
   }
 }
 
-@Controller('profiles')
-@UseGuards(AccessGuard)
+export const meRoutes = (controller: MeController) => [
+  route('GET', '/me', { auth: true }, ({ user }) => controller.getProfile(user())),
+  route('PATCH', '/me/profile', { auth: true }, async ({ user, dto }) => controller.updateProfile(user(), await dto(UpdateProfileDto))),
+];
+
 export class PublicProfilesController {
   constructor(private readonly db: DataSource) {}
 
-  @Get(':id')
-  async getPublicProfile(@Param('id') id: string) {
+  async getPublicProfile(id: string) {
     const [profile] = await this.db.query("SELECT id, display_name AS displayName, bio, role_name AS role FROM UserAccounts WHERE id = ? AND status = 'active' AND role_name IN ('Student','Teacher') LIMIT 1", [id]);
     if (!profile) throw new NotFoundException('Profile not found.');
     if (profile.role !== "Student") return profile;
@@ -46,3 +42,7 @@ export class PublicProfilesController {
     return { ...profile, summary: { level, completedLessonCount: total, completedChallengeCount } };
   }
 }
+
+export const publicProfilesRoutes = (controller: PublicProfilesController) => [
+  route('GET', '/profiles/:id', { auth: true }, ({ param }) => controller.getPublicProfile(param('id'))),
+];

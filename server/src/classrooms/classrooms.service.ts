@@ -1,9 +1,8 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/errors';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { UserAccount } from '../identity/entities/user-account.entity';
 
-@Injectable()
 export class ClassroomsService {
   constructor(private readonly db: DataSource) {}
 

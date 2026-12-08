@@ -1,8 +1,7 @@
-import { BadRequestException, Body, Controller, Post, ServiceUnavailableException, UseGuards } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { Throttle } from '@nestjs/throttler';
+import { route } from '../http/route';
+import { BadRequestException, ServiceUnavailableException } from '../http/errors';
+import type { ServerEnvironment } from '../config/environment';
 import { DataSource } from 'typeorm';
-import { AccessGuard } from '../identity/access.guard';
 
 type Source = { id: string; type: 'lesson' | 'challenge' | 'help'; title: string; content: string; url: string };
 const HELP: Source[] = [
@@ -14,18 +13,14 @@ const HELP: Source[] = [
   { id: 'help-teacher-lessons', type: 'help', title: 'Teacher lesson publishing', url: '/classrooms', content: 'Teachers can upload a lesson PDF for administrator review. An administrator can approve or reject the proposal. Teachers can also post PDF lessons directly to a selected classroom for classroom members.' },
 ];
 
-@Controller('support')
-@UseGuards(AccessGuard)
 export class SupportChatController {
-  constructor(private readonly db: DataSource, private readonly config: ConfigService) {}
+  constructor(private readonly db: DataSource, private readonly config: ServerEnvironment) {}
 
-  @Post('chat')
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  async chat(@Body() body: { message?: string }) {
+  async chat(body: { message?: string }) {
     if (typeof body.message !== 'string' || !body.message.trim() || body.message.length > 1000) {
       throw new BadRequestException('Enter a message of 1,000 characters or fewer.');
     }
-    const apiKey = this.config.get<string>('GEMINI_API_KEY');
+    const apiKey = this.config.GEMINI_API_KEY;
     if (!apiKey) throw new ServiceUnavailableException('AI support is not configured yet. Add GEMINI_API_KEY to the server environment.');
 
     const [lessonRows, challengeRows] = await Promise.all([
@@ -51,7 +46,7 @@ export class SupportChatController {
     if (!ranked.length) return { answer:"I couldn’t find an answer to that in CodeIT’s lessons, challenges, or help content. Please contact your teacher or CodeIT support.", sources:[] };
 
     const sourceContext = ranked.map((source, index) => `[S${index+1}] ${source.title}\n${source.content}`).join('\n\n');
-    const configuredModel = this.config.get<string>('GEMINI_MODEL') || 'gemini-3.5-flash-lite';
+    const configuredModel = this.config.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     const models = [...new Set([configuredModel, 'gemini-3.5-flash-lite'])];
     let answerText = '';
     for (const model of models) {
@@ -78,3 +73,7 @@ export class SupportChatController {
     return { answer, sources:usedIds.map((index) => ({ type:ranked[index].type, title:ranked[index].title, url:ranked[index].url })) };
   }
 }
+
+export const supportChatRoutes = (controller: SupportChatController) => [
+  route('POST', '/support/chat', { auth: true, limit: 10 }, ({ body }) => controller.chat(body())),
+];

@@ -1,44 +1,41 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
-import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException, UnauthorizedException } from '../http/errors';
+import type { ServerEnvironment } from '../config/environment';
 import * as argon2 from 'argon2';
 import { createHash, randomUUID } from 'node:crypto';
+import jwt, { type SignOptions } from 'jsonwebtoken';
 import { DataSource, IsNull, Repository } from 'typeorm';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
-import { RefreshSession } from './entities/refresh-session.entity';
-import { Role } from './entities/role.entity';
-import { RoleChangeRequest } from './entities/role-change-request.entity';
-import { StudentProfile } from './entities/student-profile.entity';
-import { TeacherProfile } from './entities/teacher-profile.entity';
-import { UserAccount } from './entities/user-account.entity';
+import type { RefreshSession } from './entities/refresh-session.entity';
+import type { Role } from './entities/role.entity';
+import type { RoleChangeRequest } from './entities/role-change-request.entity';
+import type { StudentProfile } from './entities/student-profile.entity';
+import type { TeacherProfile } from './entities/teacher-profile.entity';
+import type { UserAccount } from './entities/user-account.entity';
 
 type PublicUser = { id: string; email: string; displayName: string; role: string };
 type AuthResult = { user: PublicUser; accessToken: string; refreshToken: string };
 
-@Injectable()
 export class AuthService {
   constructor(
-    @InjectDataSource() private readonly dataSource: DataSource,
-    @InjectRepository(UserAccount) private readonly users: Repository<UserAccount>,
-    @InjectRepository(RefreshSession) private readonly sessions: Repository<RefreshSession>,
-    private readonly jwt: JwtService,
-    private readonly config: ConfigService,
+    private readonly dataSource: DataSource,
+    private readonly users: Repository<UserAccount>,
+    private readonly sessions: Repository<RefreshSession>,
+    private readonly config: ServerEnvironment,
   ) {}
 
   async register(dto: RegisterDto): Promise<AuthResult> {
     const email = dto.email.trim().toLowerCase();
     try {
       const user = await this.dataSource.transaction(async (manager) => {
-        const studentRole = await manager.getRepository(Role).findOneBy({ name: 'Student' });
+        const studentRole = await manager.getRepository<Role>('Roles').findOneBy({ name: 'Student' });
         if (!studentRole) throw new Error('Student role seed is missing. Run the database migrations.');
-        const account = manager.getRepository(UserAccount).create({
+        const account = manager.getRepository<UserAccount>('UserAccounts').create({
           id: randomUUID(), email, displayName: dto.displayName.trim(),
           passwordHash: await argon2.hash(dto.password, { type: argon2.argon2id }), roleName: studentRole.name, status: 'active',
         });
-        await manager.getRepository(UserAccount).save(account);
-        await manager.getRepository(StudentProfile).save({ userId: account.id });
+        await manager.getRepository<UserAccount>('UserAccounts').save(account);
+        await manager.getRepository<StudentProfile>('StudentProfiles').save({ userId: account.id });
         return account;
       });
       return this.issue(user);
@@ -59,11 +56,11 @@ export class AuthService {
   async refresh(presented: string): Promise<AuthResult> {
     const oldHash = this.hashToken(presented);
     const result = await this.dataSource.transaction(async (manager) => {
-      const repo = manager.getRepository(RefreshSession);
+      const repo = manager.getRepository<RefreshSession>('RefreshSessions');
       const old = await repo.createQueryBuilder('session').setLock('pessimistic_write')
         .where('session.tokenHash = :hash', { hash: oldHash }).getOne();
       if (!old || old.revokedAt || old.expiresAt.getTime() <= Date.now()) throw new UnauthorizedException('Refresh session is no longer valid.');
-      const user = await manager.getRepository(UserAccount).findOne({ where: { id: old.userId }, relations: { role: true } });
+      const user = await manager.getRepository<UserAccount>('UserAccounts').findOne({ where: { id: old.userId }, relations: { role: true } });
       if (!user || user.status !== 'active') {
         old.revokedAt = new Date(); await repo.save(old);
         return null;
@@ -82,7 +79,7 @@ export class AuthService {
 
   async authenticate(token: string): Promise<UserAccount> {
     let payload: { sub: string };
-    try { payload = await this.jwt.verifyAsync<{ sub: string }>(token, this.jwtOptions()); }
+    try { payload = jwt.verify(token, this.config.JWT_ACCESS_SECRET, this.jwtOptions()) as { sub: string }; }
     catch { throw new UnauthorizedException('Access token is invalid or expired.'); }
     const user = await this.users.findOne({ where: { id: payload.sub }, relations: { role: true } });
     if (!user || user.status !== 'active') throw new UnauthorizedException('Account is inactive or unavailable.');
@@ -92,12 +89,12 @@ export class AuthService {
   async requestTeacherRole(student: UserAccount) {
     try {
       return await this.dataSource.transaction(async (manager) => {
-        const accounts = manager.getRepository(UserAccount);
+        const accounts = manager.getRepository<UserAccount>('UserAccounts');
         const account = await accounts.findOne({ where: { id: student.id }, lock: { mode: 'pessimistic_write' } });
         if (!account || account.status !== 'active' || account.roleName !== 'Student') throw new ForbiddenException('Only active Students may request Teacher approval.');
-        const existing = await manager.getRepository(RoleChangeRequest).findOneBy({ studentUserId: account.id, status: 'pending' });
+        const existing = await manager.getRepository<RoleChangeRequest>('RoleChangeRequests').findOneBy({ studentUserId: account.id, status: 'pending' });
         if (existing) throw new ConflictException('A Teacher role request is already pending.');
-        const request = await manager.getRepository(RoleChangeRequest).save({ id: randomUUID(), studentUserId: account.id, requestedRole: 'Teacher', status: 'pending', reviewingAdminUserId: null, decidedAt: null });
+        const request = await manager.getRepository<RoleChangeRequest>('RoleChangeRequests').save({ id: randomUUID(), studentUserId: account.id, requestedRole: 'Teacher', status: 'pending', reviewingAdminUserId: null, decidedAt: null });
         return { id: request.id, status: request.status, requestedAt: request.requestedAt };
       });
     } catch (error) {
@@ -109,7 +106,7 @@ export class AuthService {
   async listRoleRequests(status = 'pending', pageValue = '1', limitValue = '25') {
     if (!['pending', 'approved', 'rejected', 'all'].includes(status)) throw new BadRequestException('Invalid request status.');
     const { page, limit, skip } = this.pagination(pageValue, limitValue);
-    const query = this.dataSource.getRepository(RoleChangeRequest).createQueryBuilder('request')
+    const query = this.dataSource.getRepository<RoleChangeRequest>('RoleChangeRequests').createQueryBuilder('request')
       .leftJoinAndSelect('request.student', 'student').leftJoinAndSelect('request.reviewingAdmin', 'reviewer')
       .orderBy('request.requestedAt', 'DESC').skip(skip).take(limit);
     if (status !== 'all') query.where('request.status = :status', { status });
@@ -119,18 +116,18 @@ export class AuthService {
 
   async decideRoleRequest(id: string, admin: UserAccount, decision: 'approved' | 'rejected') {
     return this.dataSource.transaction(async (manager) => {
-      const requests = manager.getRepository(RoleChangeRequest);
+      const requests = manager.getRepository<RoleChangeRequest>('RoleChangeRequests');
       const request = await requests.createQueryBuilder('request').setLock('pessimistic_write').where('request.id = :id', { id }).getOne();
       if (!request) throw new NotFoundException('Role request not found.');
       if (request.status !== 'pending') throw new ConflictException('This role request has already been decided.');
-      const accounts = manager.getRepository(UserAccount);
+      const accounts = manager.getRepository<UserAccount>('UserAccounts');
       const student = await accounts.findOne({ where: { id: request.studentUserId }, lock: { mode: 'pessimistic_write' } });
       if (!student) throw new NotFoundException('Student account not found.');
       if (decision === 'approved') {
-        const teacherRole = await manager.getRepository(Role).findOneBy({ name: 'Teacher' });
+        const teacherRole = await manager.getRepository<Role>('Roles').findOneBy({ name: 'Teacher' });
         if (!teacherRole) throw new Error('Teacher role seed is missing.');
         if (student.status !== 'active' || student.roleName !== 'Student') throw new ConflictException('Only an active Student can be promoted.');
-        await manager.getRepository(TeacherProfile).save({ userId: student.id, approvedByUserId: admin.id, approvedAt: new Date() });
+        await manager.getRepository<TeacherProfile>('TeacherProfiles').save({ userId: student.id, approvedByUserId: admin.id, approvedAt: new Date() });
         student.roleName = teacherRole.name;
         await accounts.save(student);
       }
@@ -167,29 +164,29 @@ export class AuthService {
 
   async setUserRole(id: string, roleName: 'Student' | 'Teacher', admin: UserAccount) {
     return this.dataSource.transaction(async (manager) => {
-      const accounts = manager.getRepository(UserAccount);
+      const accounts = manager.getRepository<UserAccount>('UserAccounts');
       const user = await accounts.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!user) throw new NotFoundException('Account not found.');
       if (!['Student', 'Teacher'].includes(user.roleName)) throw new ForbiddenException('Only Student and Teacher roles can be changed here.');
       if (user.roleName === roleName) return { id: user.id, roleName: user.roleName };
 
       if (roleName === 'Teacher') {
-        const existing = await manager.getRepository(TeacherProfile).findOneBy({ userId: user.id });
+        const existing = await manager.getRepository<TeacherProfile>('TeacherProfiles').findOneBy({ userId: user.id });
         if (existing) {
           existing.approvedByUserId = admin.id;
           existing.approvedAt = new Date();
-          await manager.getRepository(TeacherProfile).save(existing);
+          await manager.getRepository<TeacherProfile>('TeacherProfiles').save(existing);
         } else {
-          await manager.getRepository(TeacherProfile).save({ userId: user.id, approvedByUserId: admin.id, approvedAt: new Date() });
+          await manager.getRepository<TeacherProfile>('TeacherProfiles').save({ userId: user.id, approvedByUserId: admin.id, approvedAt: new Date() });
         }
       } else {
-        const studentProfile = await manager.getRepository(StudentProfile).findOneBy({ userId: user.id });
-        if (!studentProfile) await manager.getRepository(StudentProfile).save({ userId: user.id });
+        const studentProfile = await manager.getRepository<StudentProfile>('StudentProfiles').findOneBy({ userId: user.id });
+        if (!studentProfile) await manager.getRepository<StudentProfile>('StudentProfiles').save({ userId: user.id });
       }
 
       user.roleName = roleName;
       await accounts.save(user);
-      await manager.getRepository(RoleChangeRequest).createQueryBuilder().update().set({ status: 'rejected', reviewingAdminUserId: admin.id, decidedAt: new Date() })
+      await manager.getRepository<RoleChangeRequest>('RoleChangeRequests').createQueryBuilder().update().set({ status: 'rejected', reviewingAdminUserId: admin.id, decidedAt: new Date() })
         .where('student_user_id = :userId AND status = :pending', { userId: user.id, pending: 'pending' }).execute();
       return { id: user.id, roleName: user.roleName };
     });
@@ -198,7 +195,7 @@ export class AuthService {
   async setUserStatus(id: string, status: 'active' | 'inactive', admin: UserAccount) {
     if (id === admin.id && status === 'inactive') throw new BadRequestException('You cannot deactivate your own administrator account.');
     return this.dataSource.transaction(async (manager) => {
-      const accounts = manager.getRepository(UserAccount);
+      const accounts = manager.getRepository<UserAccount>('UserAccounts');
       const user = await accounts.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!user) throw new NotFoundException('Account not found.');
       if (user.roleName === 'Super Admin' || (user.roleName === 'Admin' && admin.roleName !== 'Super Admin')) {
@@ -207,7 +204,7 @@ export class AuthService {
       user.status = status;
       await accounts.save(user);
       if (status === 'inactive') {
-        await manager.getRepository(RefreshSession).createQueryBuilder().update().set({ revokedAt: new Date() })
+        await manager.getRepository<RefreshSession>('RefreshSessions').createQueryBuilder().update().set({ revokedAt: new Date() })
           .where('user_id = :userId AND revoked_at IS NULL', { userId: user.id }).execute();
       }
       return { id: user.id, status: user.status };
@@ -215,19 +212,18 @@ export class AuthService {
   }
 
   private async issue(user: UserAccount, manager = this.dataSource.manager): Promise<AuthResult> {
-    const accessToken = await this.jwt.signAsync({ sub: user.id, role: user.roleName }, {
-      secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'),
-      issuer: this.config.getOrThrow<string>('JWT_ISSUER'),
-      audience: this.config.getOrThrow<string>('JWT_AUDIENCE'), expiresIn: this.config.get<string>('ACCESS_TOKEN_TTL', '15m') as `${number}${'s' | 'm' | 'h' | 'd'}`,
+    const accessToken = jwt.sign({ sub: user.id, role: user.roleName }, this.config.JWT_ACCESS_SECRET, {
+      ...this.jwtOptions(),
+      expiresIn: (this.config.ACCESS_TOKEN_TTL ?? '15m') as SignOptions['expiresIn'],
     });
     const refreshToken = randomUUID() + randomUUID().replaceAll('-', '');
-    const expiresAt = new Date(Date.now() + this.config.get<number>('REFRESH_TOKEN_DAYS', 30) * 86_400_000);
-    await manager.getRepository(RefreshSession).save({ id: randomUUID(), userId: user.id, tokenHash: this.hashToken(refreshToken), expiresAt, revokedAt: null });
+    const expiresAt = new Date(Date.now() + this.config.REFRESH_TOKEN_DAYS * 86_400_000);
+    await manager.getRepository<RefreshSession>('RefreshSessions').save({ id: randomUUID(), userId: user.id, tokenHash: this.hashToken(refreshToken), expiresAt, revokedAt: null });
     return { user: { id: user.id, email: user.email, displayName: user.displayName, role: user.roleName }, accessToken, refreshToken };
   }
 
   private jwtOptions() {
-    return { secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'), issuer: this.config.getOrThrow<string>('JWT_ISSUER'), audience: this.config.getOrThrow<string>('JWT_AUDIENCE') };
+    return { issuer: this.config.JWT_ISSUER, audience: this.config.JWT_AUDIENCE };
   }
   private hashToken(token: string) { return createHash('sha256').update(token).digest('hex'); }
   private isDuplicate(error: unknown) { return typeof error === 'object' && error !== null && 'code' in error && (error as { code: string }).code === 'ER_DUP_ENTRY'; }

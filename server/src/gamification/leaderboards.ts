@@ -1,10 +1,7 @@
-import { BadRequestException, Controller, Get, Header, Injectable, NotFoundException, Param, Query, Req, UseGuards } from '@nestjs/common';
-import type { Request } from 'express';
+import { route } from '../http/route';
+import { BadRequestException, NotFoundException } from '../http/errors';
 import { DataSource, EntityManager } from 'typeorm';
-import { AccessGuard } from '../identity/access.guard';
 import { UserAccount } from '../identity/entities/user-account.entity';
-import { RolesGuard } from '../identity/roles.guard';
-import { RequireRoles } from '../identity/roles.decorator';
 import { completedLessonCounts, learnerLevel, publishedLessonCount } from '../learning/student-summary';
 
 const pageSize = 25;
@@ -25,7 +22,6 @@ function parsePage(value: unknown) {
   return Number(value);
 }
 
-@Injectable()
 export class LeaderboardsService {
   constructor(private readonly db: DataSource) {}
 
@@ -75,21 +71,19 @@ export class LeaderboardsService {
   }
 }
 
-@Controller()
-@UseGuards(AccessGuard, RolesGuard)
-@RequireRoles('Student', 'Teacher')
 export class LeaderboardsController {
   constructor(private readonly leaderboards: LeaderboardsService) {}
 
-  @Get('leaderboards/overall')
-  @Header('Cache-Control', 'private, no-store')
-  overall(@Req() req: Request & { user: UserAccount }, @Query('page') page: unknown) {
-    return this.leaderboards.list(req.user, parsePage(page));
+  overall(user: UserAccount, page: unknown) {
+    return this.leaderboards.list(user, parsePage(page));
   }
 
-  @Get('classrooms/:classroomId/leaderboard')
-  @Header('Cache-Control', 'private, no-store')
-  classroom(@Req() req: Request & { user: UserAccount }, @Param('classroomId') classroomId: string, @Query('page') page: unknown) {
-    return this.leaderboards.list(req.user, parsePage(page), classroomId);
+  classroom(user: UserAccount, classroomId: string, page: unknown) {
+    return this.leaderboards.list(user, parsePage(page), classroomId);
   }
 }
+
+export const leaderboardsRoutes = (controller: LeaderboardsController) => [
+  route('GET', '/leaderboards/overall', { auth: ['Student', 'Teacher'], headers: { 'Cache-Control': 'private, no-store' } }, ({ user, query }) => controller.overall(user(), query('page'))),
+  route('GET', '/classrooms/:classroomId/leaderboard', { auth: ['Student', 'Teacher'], headers: { 'Cache-Control': 'private, no-store' } }, ({ user, param, query }) => controller.classroom(user(), param('classroomId'), query('page'))),
+];

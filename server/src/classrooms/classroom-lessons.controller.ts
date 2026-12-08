@@ -1,50 +1,29 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Req, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import { Throttle } from '@nestjs/throttler';
-import type { Request, Response } from 'express';
-import { AccessGuard } from '../identity/access.guard';
+import type { ServerResponse } from 'node:http';
+import { route } from '../http/route';
+import { sendPdf } from '../http/pdf';
 import { UserAccount } from '../identity/entities/user-account.entity';
-import { RequireRoles } from '../identity/roles.decorator';
-import { RolesGuard } from '../identity/roles.guard';
 import { ClassroomLessonsService, ClassroomPdf } from './classroom-lessons.service';
 
-const pdfUpload = FileInterceptor('file', {
-  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 2, fieldSize: 20_000 },
-  fileFilter: (_req, file, callback) => file.originalname.toLowerCase().endsWith('.pdf') ? callback(null, true) : callback(new BadRequestException('Upload a PDF file.'), false),
-});
-
-function sendPdf(response: Response, file: { buffer: Buffer; fileName: string }) {
-  const safeName = file.fileName.replace(/[\r\n"]/g, '_');
-  response.set({ 'Content-Type': 'application/pdf', 'Content-Length': file.buffer.length, 'Content-Disposition': `inline; filename="lesson.pdf"; filename*=UTF-8''${encodeURIComponent(safeName)}`, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' });
-  response.end(file.buffer);
-}
-
-@Controller('classrooms')
-@UseGuards(AccessGuard, RolesGuard)
 export class ClassroomLessonsController {
   constructor(private readonly lessons: ClassroomLessonsService) {}
 
-  @Get(':classroomId/lessons/teacher')
-  @RequireRoles('Teacher')
-  listTeacher(@Req() req: Request & { user: UserAccount }, @Param('classroomId') classroomId: string) { return this.lessons.listTeacher(req.user, classroomId); }
+  listTeacher(user: UserAccount, classroomId: string) { return this.lessons.listTeacher(user, classroomId); }
 
-  @Post(':classroomId/lessons')
-  @RequireRoles('Teacher')
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
-  @UseInterceptors(pdfUpload)
-  post(@Req() req: Request & { user: UserAccount }, @Param('classroomId') classroomId: string, @Body() body: { title?: string; description?: string }, @UploadedFile() file?: ClassroomPdf) {
-    return this.lessons.post(req.user, classroomId, body, file);
+  post(user: UserAccount, classroomId: string, body: { title?: string; description?: string }, file?: ClassroomPdf) {
+    return this.lessons.post(user, classroomId, body, file);
   }
 
-  @Get(':classroomId/lessons/student')
-  @RequireRoles('Student')
-  listStudent(@Req() req: Request & { user: UserAccount }, @Param('classroomId') classroomId: string) { return this.lessons.listStudent(req.user, classroomId); }
+  listStudent(user: UserAccount, classroomId: string) { return this.lessons.listStudent(user, classroomId); }
 
-  @Get(':classroomId/lessons/:postId/teacher-file')
-  @RequireRoles('Teacher')
-  async teacherFile(@Req() req: Request & { user: UserAccount }, @Param('postId') postId: string, @Res() response: Response) { sendPdf(response, await this.lessons.fileForTeacher(req.user, postId)); }
+  async teacherFile(user: UserAccount, postId: string, response: ServerResponse) { sendPdf(response, await this.lessons.fileForTeacher(user, postId)); }
 
-  @Get(':classroomId/lessons/:postId/student-file')
-  @RequireRoles('Student')
-  async studentFile(@Req() req: Request & { user: UserAccount }, @Param('classroomId') classroomId: string, @Param('postId') postId: string, @Res() response: Response) { sendPdf(response, await this.lessons.fileForStudent(req.user, classroomId, postId)); }
+  async studentFile(user: UserAccount, classroomId: string, postId: string, response: ServerResponse) { sendPdf(response, await this.lessons.fileForStudent(user, classroomId, postId)); }
 }
+
+export const classroomLessonsRoutes = (controller: ClassroomLessonsController) => [
+  route('GET', '/classrooms/:classroomId/lessons/teacher', { auth: ['Teacher'] }, ({ user, param }) => controller.listTeacher(user(), param('classroomId'))),
+  route('POST', '/classrooms/:classroomId/lessons', { auth: ['Teacher'], limit: 5, pdfFields: 2 }, ({ user, param, body, file }) => controller.post(user(), param('classroomId'), body(), file)),
+  route('GET', '/classrooms/:classroomId/lessons/student', { auth: ['Student'] }, ({ user, param }) => controller.listStudent(user(), param('classroomId'))),
+  route('GET', '/classrooms/:classroomId/lessons/:postId/teacher-file', { auth: ['Teacher'] }, ({ user, param, response }) => controller.teacherFile(user(), param('postId'), response)),
+  route('GET', '/classrooms/:classroomId/lessons/:postId/student-file', { auth: ['Student'] }, ({ user, param, response }) => controller.studentFile(user(), param('classroomId'), param('postId'), response)),
+];

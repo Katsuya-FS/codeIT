@@ -4,7 +4,7 @@ CodeIT is a Java fundamentals learning platform. The approved architecture and d
 
 ## Project status
 
-The project includes a React/Vite client, NestJS API, MySQL/TypeORM, registration/login, versioned lessons, classroom management, multiple-choice quizzes, and challenge tracks in Java, Python, and C#. Each language has five matching challenges and independent completion progress. Teachers can assign published challenges in any supported language. First-time lesson, quiz, and challenge completions award 5 points in an idempotent ledger. The local interpreter evaluates bounded educational subsets for all three languages; it does not invoke a compiler or run arbitrary programs.
+The project includes a React/Vite client, a Next.js API on Node.js, MySQL/TypeORM, registration/login, versioned lessons, classroom management, multiple-choice quizzes, and challenge tracks in Java, Python, and C#. Each language has five matching challenges and independent completion progress. Teachers can assign published challenges in any supported language. First-time lesson, quiz, and challenge completions award 5 points in an idempotent ledger. The local interpreter evaluates bounded educational subsets for all three languages; it does not invoke a compiler or run arbitrary programs.
 
 The migrations seed six lessons each for Java, Python, and C# Foundations, plus five challenge statements per supported language with examples and server-side hidden test data.
 
@@ -25,6 +25,8 @@ After migrations, create local-only Student, Teacher, and Administrator demo acc
 
 The client is served at `http://localhost:5173`; the versioned API is at `http://localhost:3000/api/v1`. Health check: `GET /api/v1/health`.
 
+For a production build, run `npm run build`, then start the API with `npm --workspace server start` and the existing runner with `npm --workspace server run start:runner`. Keep `NODE_ENV=production` in the deployment environment and serve the Vite output separately. Reuse the existing API origin, environment settings, MySQL connection, and persistent lesson upload directory. This framework change requires no database migration. The checked-in portable Windows ZIP is a historical release.
+
 Implemented API slices include authentication, Administrator role/account and curriculum management, learner lesson catalog/detail/completion/progress, language-filtered challenge lists and submissions, teacher/student classroom routes, and classroom quiz routes. Challenge code runs in a local-only interpreter. Java, Python, and C# support the limited syntax used by their included exercises; unsupported syntax appears as an interpreter message.
 
 ### Initial administrator
@@ -40,7 +42,7 @@ To create an additional Admin account after migrations, run `npm --workspace ser
 
 - Passwords use Argon2id. Refresh tokens are held in an HttpOnly, SameSite=Lax cookie and only their SHA-256 hashes are persisted. Access tokens remain in client memory.
 - The API does not interpret submissions itself. Local challenge checks go to a separate, localhost-only interpreter process that parses bounded Java, Python, or C# subsets without launching a shell, compiler, or user-controlled process. No Docker or language runtime installation is needed for local learning exercises. Do not expand this to arbitrary-language execution or production workloads without an OS/container sandbox.
-- Authentication requests are throttled to five per minute per client IP, with a global limit of 60 requests per minute per IP. The default throttler store is process-local; configure shared storage before running multiple API instances. Set `TRUST_PROXY_HOPS` only to the number of trusted reverse-proxy hops so client IP limits are accurate.
+- Login and registration each allow five requests per minute per client IP. The default is 60 requests per minute per endpoint and client IP, with overrides for individual endpoints. Counters are process-local. Set `TRUST_PROXY_HOPS` to the number of trusted reverse-proxy hops so client IP limits are accurate.
 - Email verification and self-service recovery are not implemented; email is not proof of identity for account recovery.
 - TypeORM schema synchronization is disabled. Database changes must be made through reviewed migrations.
 - Lesson PDFs are limited to 10 MiB, validated before storage, and served through authenticated routes. Back up `LESSON_UPLOAD_DIR` alongside the database; the stored PDFs are not tracked in Git.
