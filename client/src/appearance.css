@@ -198,7 +198,6 @@
   & :focus-visible { outline: 3px solid #ffbd66; outline-offset: 2px; }
   & .admin-search:focus-within { outline: 2px solid #ffbd66; }
   & .mission-emblem span, & .button-light { color: #35234a; }
-  & .ide-panel textarea { background: #231a30; color: #f2eafa; }
   & :is(.classroom-pdf-viewer iframe, .submission-pdf-preview, .lesson-pdf-preview) {
     color-scheme: light;
   }

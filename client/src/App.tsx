@@ -4,11 +4,15 @@ import AppearanceControl from "./AppearanceControl";
 import { levelUpReward, titleForLevel } from "./levelTitles";
 import { Leaderboard, OverallLeaderboard } from "./Leaderboard";
 import { RouteContent } from "./RouteContent";
+import type { PracticeLanguage } from "./ChallengeEditor";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  lazy,
+  Suspense,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -251,6 +255,7 @@ function App() {
           path="/challenges"
           element={
             <ChallengePage
+              key={user?.id}
               token={accessToken}
               setNotice={setNotice}
               onCelebrate={setCelebration}
@@ -4424,6 +4429,9 @@ function LessonPage({
   );
 }
 
+const ChallengeEditor = lazy(() => import("./ChallengeEditor"));
+const practiceLanguages = ["java", "python", "csharp"] as const;
+
 type Challenge = ChallengeProgress & {
   title: string;
   statement: string;
@@ -4443,16 +4451,21 @@ function ChallengePage({
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedChallenge = searchParams.get("challenge");
-  const [language, setLanguage] = useState(
-    searchParams.get("language") ?? "java",
-  );
-  const [items, setItems] = useState<Challenge[]>([]);
-  const [selected, setSelected] = useState<Challenge | null>(null);
-  const [code, setCode] = useState("");
+  const requestedLanguage = searchParams.get("language");
+  const language = requestedLanguage === "python" || requestedLanguage === "csharp" ? requestedLanguage : "java";
+  const [catalog, setCatalog] = useState<{ language: PracticeLanguage; items: Challenge[] }>();
+  const items = catalog?.language === language ? catalog.items : [];
+  const selected = items.find((item) => item.id === requestedChallenge) ?? items.at(0);
+  const selectedId = selected?.id;
+  const drafts = useRef(new Map<string, string>());
+  const saveDraft = useCallback((id: string, code: string) => {
+    drafts.current.set(id, code);
+  }, []);
   const [grading, setGrading] = useState(false);
   const [message, setMessage] = useState("");
   const [output, setOutput] = useState("");
   const [sessionId, setSessionId] = useState("");
+  const runnerSource = useRef("");
   const [terminal, setTerminal] = useState("");
   const terminalRef = useRef("");
   const [terminalInput, setTerminalInput] = useState("");
@@ -4462,13 +4475,19 @@ function ChallengePage({
   const [coachMessages, setCoachMessages] = useState<Array<{ role: "coach" | "you"; text: string; assessment?: { status: "passed" | "failed" | "unavailable"; passed: number; total: number } }>>([]);
   const [coachQuestion, setCoachQuestion] = useState("");
   const [coachBusy, setCoachBusy] = useState(false);
-  const coachChallengeRef = useRef<string | null>(null);
-  coachChallengeRef.current = selected?.id ?? null;
+  const activeChallenge = useRef(selectedId);
+  useLayoutEffect(() => {
+    activeChallenge.current = selectedId;
+    return () => { activeChallenge.current = undefined; };
+  }, [selectedId]);
+  function sourceFor(challenge: Challenge) {
+    return drafts.current.get(challenge.id) ?? challenge.starterCode;
+  }
   function appendTerminal(text: string) {
     terminalRef.current = (terminalRef.current + text).slice(-10_000);
     setTerminal(terminalRef.current);
   }
-  async function askCoach(question = "", terminalSnapshot = terminalRef.current) {
+  async function askCoach(question = "", terminalSnapshot = terminalRef.current, submittedSource?: string) {
     if (!selected || !token || coachBusy) return;
     const challengeId = selected.id;
     setCoachBusy(true);
@@ -4476,36 +4495,49 @@ function ChallengePage({
     try {
       const response = await apiFetch(`/challenges/${selected.id}/coach`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, terminalOutput: terminalSnapshot.slice(-10_000), conversation: coachMessages.slice(-10).map((entry) => `${entry.role === "you" ? "Learner" : "Coach"}: ${entry.text}`).join("\n").slice(-8_000), ...(question ? { question } : {}) }),
+        body: JSON.stringify({ code: submittedSource ?? sourceFor(selected), terminalOutput: terminalSnapshot.slice(-10_000), conversation: coachMessages.slice(-10).map((entry) => `${entry.role === "you" ? "Learner" : "Coach"}: ${entry.text}`).join("\n").slice(-8_000), ...(question ? { question } : {}) }),
       });
       const body = await response.json() as { answer?: string; message?: string; assessment?: { status: "passed" | "failed" | "unavailable"; passed: number; total: number } };
       if (!response.ok || !body.answer) throw new Error(body.message ?? "AI coaching is temporarily unavailable.");
-      if (coachChallengeRef.current === challengeId) setCoachMessages((current) => [...current, { role: "coach", text: body.answer!, assessment: body.assessment }]);
+      if (activeChallenge.current === challengeId) setCoachMessages((current) => [...current, { role: "coach", text: body.answer!, assessment: body.assessment }]);
     } catch (error) {
-      if (coachChallengeRef.current === challengeId) setCoachMessages((current) => [...current, { role: "coach", text: error instanceof Error ? error.message : "AI coaching is temporarily unavailable." }]);
-    } finally { if (coachChallengeRef.current === challengeId) setCoachBusy(false); }
+      if (activeChallenge.current === challengeId) setCoachMessages((current) => [...current, { role: "coach", text: error instanceof Error ? error.message : "AI coaching is temporarily unavailable." }]);
+    } finally { if (activeChallenge.current === challengeId) setCoachBusy(false); }
   }
   useEffect(() => {
     if (!token) return;
-    void apiFetch(`/challenges?language=${encodeURIComponent(language)}`)
+    const controller = new AbortController();
+    void apiFetch(`/challenges?language=${language}`, { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("Unable to load challenges.");
         const data = (await response.json()) as Challenge[];
-        const initial =
-          data.find((item) => item.id === requestedChallenge) ?? data[0];
-        setItems(data);
-        setSelected(initial ?? null);
-        setCode(initial?.starterCode ?? "");
+        if (!controller.signal.aborted) setCatalog({ language, items: data });
       })
-      .catch((error) =>
-        setNotice(
-          error instanceof Error ? error.message : "Unable to load challenges.",
-        ),
-      );
-  }, [token, requestedChallenge, language, setNotice]);
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setNotice(error instanceof Error ? error.message : "Unable to load challenges.");
+        }
+      });
+    return () => controller.abort();
+  }, [token, language, setNotice]);
+  useEffect(() => {
+    setSessionId("");
+    setInteractiveRunning(false);
+    setWaitingForInput(false);
+    setTerminalInput("");
+    setGrading(false);
+    setMessage("");
+    setOutput("");
+    setTerminal("");
+    terminalRef.current = "";
+    setCoachMessages([]);
+    setCoachQuestion("");
+    setCoachBusy(false);
+  }, [selectedId]);
   useEffect(() => {
     if (!sessionId) return;
     let active = true;
+    const source = runnerSource.current;
     let cursor = 0;
     const pause = (ms: number) =>
       new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -4527,6 +4559,7 @@ function ChallengePage({
             }>;
             finished: boolean;
           };
+          if (!active || activeChallenge.current !== selectedId) return;
           for (const event of data.events) {
             cursor = event.id;
             if (event.type === "output") appendTerminal(event.text ?? "");
@@ -4540,7 +4573,7 @@ function ChallengePage({
             if (event.type === "done" || event.type === "error") {
               setInteractiveRunning(false);
               setWaitingForInput(false);
-              void askCoach("", terminalRef.current);
+              void askCoach("", terminalRef.current, source);
             }
           }
           if (data.finished) {
@@ -4550,6 +4583,7 @@ function ChallengePage({
             return;
           }
         } catch (error) {
+          if (!active || activeChallenge.current !== selectedId) return;
           appendTerminal(`\n${error instanceof Error ? error.message : "Interactive session disconnected."}\n`);
           setInteractiveRunning(false);
           setWaitingForInput(false);
@@ -4567,25 +4601,9 @@ function ChallengePage({
       });
     };
   }, [sessionId]);
-  function choose(item: Challenge) {
-    if (sessionId)
-      void apiFetch(`/challenges/interactive-sessions/${sessionId}`, {
-        method: "DELETE",
-      });
-    setSessionId("");
-    setInteractiveRunning(false);
-    setWaitingForInput(false);
-    setSelected(item);
-    setCode(item.starterCode);
-    setMessage("");
-    setOutput("");
-    setTerminal("");
-    terminalRef.current = "";
-    setCoachMessages([]);
-    setCoachBusy(false);
-  }
   async function submitForGrading() {
     if (!selected || !token) return;
+    const code = sourceFor(selected);
     setGrading(true);
     setMessage("");
     try {
@@ -4605,8 +4623,17 @@ function ChallengePage({
         completed?: boolean;
         pointsAwarded?: number;
       };
+      if (body.completed) {
+        setCatalog((current) => current && {
+          ...current,
+          items: current.items.map((item) => item.id === selected.id ? { ...item, completed: true } : item),
+        });
+        window.dispatchEvent(new Event("codeit-progress-updated"));
+      }
+      if (activeChallenge.current !== selected.id) return;
       if (body.completed && body.pointsAwarded && body.pointsAwarded > 0) {
         const updatedLevel = await fetchStudentLevel();
+        if (activeChallenge.current !== selected.id) return;
         setMessage("All checks passed! Challenge complete.");
         setNotice("");
         onCelebrate({
@@ -4625,28 +4652,19 @@ function ChallengePage({
       void askCoach(
         "",
         `${body.output ?? terminalRef.current}\nSubmission result: ${body.message ?? body.status}`,
+        code,
       );
-      if (body.completed) {
-        setItems((current) =>
-          current.map((item) =>
-            item.id === selected.id ? { ...item, completed: true } : item,
-          ),
-        );
-        setSelected((current) =>
-          current?.id === selected.id
-            ? { ...current, completed: true }
-            : current,
-        );
-        window.dispatchEvent(new Event("codeit-progress-updated"));
-      }
     } catch {
-      setMessage("Could not reach the API. Check that the server is running.");
+      if (activeChallenge.current === selected.id) {
+        setMessage("Could not reach the API. Check that the server is running.");
+      }
     } finally {
-      setGrading(false);
+      if (activeChallenge.current === selected.id) setGrading(false);
     }
   }
   async function startInteractive() {
     if (!selected || !token || interactiveRunning) return;
+    const code = sourceFor(selected);
     setTerminal("");
     terminalRef.current = "";
     setWaitingForInput(false);
@@ -4667,8 +4685,14 @@ function ChallengePage({
       };
       if (!response.ok || !body.sessionId)
         throw new Error(body.message ?? "Could not start the interactive run.");
+      if (activeChallenge.current !== selected.id) {
+        void apiFetch(`/challenges/interactive-sessions/${body.sessionId}`, { method: "DELETE" });
+        return;
+      }
+      runnerSource.current = code;
       setSessionId(body.sessionId);
     } catch (error) {
+      if (activeChallenge.current !== selected.id) return;
       setInteractiveRunning(false);
       setMessage(
         error instanceof Error
@@ -4699,10 +4723,12 @@ function ChallengePage({
       const body = (await response.json()) as { message?: string };
       if (!response.ok)
         throw new Error(body.message ?? "Could not send input.");
+      if (activeChallenge.current !== selectedId) return;
       appendTerminal(`› ${value}\n`);
       setTerminalInput("");
       setWaitingForInput(false);
     } catch (error) {
+      if (activeChallenge.current !== selectedId) return;
       appendTerminal(`\n${error instanceof Error ? error.message : "Could not send input."}\n`);
     }
   }
@@ -4711,6 +4737,7 @@ function ChallengePage({
       await apiFetch(`/challenges/interactive-sessions/${sessionId}`, {
         method: "DELETE",
       });
+    if (activeChallenge.current !== selectedId) return;
     setSessionId("");
     setInteractiveRunning(false);
     setWaitingForInput(false);
@@ -4746,7 +4773,7 @@ function ChallengePage({
         role="tablist"
         aria-label="Programming language"
       >
-        {(["java", "python", "csharp"] as const).map((item) => (
+        {practiceLanguages.map((item) => (
           <button
             type="button"
             role="tab"
@@ -4754,18 +4781,7 @@ function ChallengePage({
             className={language === item ? "active" : ""}
             key={item}
             onClick={() => {
-              if (sessionId)
-                void apiFetch(`/challenges/interactive-sessions/${sessionId}`, {
-                  method: "DELETE",
-                });
-              setSessionId("");
-              setInteractiveRunning(false);
-              setWaitingForInput(false);
-              setTerminal("");
-              terminalRef.current = "";
-              setCoachMessages([]);
-              setLanguage(item);
-              setSearchParams({ language: item });
+              if (item !== language) setSearchParams({ language: item });
             }}
           >
             {item === "csharp" ? "C#" : item === "python" ? "Python" : "Java"}
@@ -4778,7 +4794,9 @@ function ChallengePage({
             <button
               key={item.id}
               className={`challenge-choice ${selected?.id === item.id ? "selected" : ""}`}
-              onClick={() => choose(item)}
+              onClick={() => {
+                if (item.id !== selectedId) setSearchParams({ language, challenge: item.id }, { replace: true });
+              }}
             >
               <span>
                 {item.sequence}. {item.title}
@@ -4823,12 +4841,15 @@ function ChallengePage({
                   </div>
                 </div>
               </section>
-              <textarea
-                aria-label={`${language} source code`}
-                spellCheck={false}
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-              />
+              <Suspense fallback={<p className="code-editor-loading" role="status">Loading code editor…</p>}>
+                <ChallengeEditor
+                  key={selected.id}
+                  challengeId={selected.id}
+                  language={language}
+                  initialCode={sourceFor(selected)}
+                  onChange={saveDraft}
+                />
+              </Suspense>
               <div className="terminal-panel">
                 <div className="terminal-output" aria-live="polite">
                   {terminal ||

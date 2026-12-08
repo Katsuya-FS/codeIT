@@ -1179,18 +1179,11 @@ body {
 .ide-bar span:last-child {
     margin-left:auto
 }
-.ide-panel textarea {
-    display:block;
-    width:100%;
-    height:310px;
-    resize:vertical;
-    border:0;
-    outline:0;
-    background:#3F275F;
-    color:#dce5f2;
+.code-editor-loading {
+    margin:0;
+    min-height:18rem;
     padding:16px;
-    font:12px/1.65 'DM Mono',monospace;
-    tab-size:4
+    color:#dce5f2
 }
 .ide-actions {
     display:flex;
@@ -1286,9 +1279,6 @@ body {
     }
     .sample-io {
         grid-template-columns:1fr
-    }
-    .ide-panel textarea {
-        height:260px
     }
     .ide-actions {
         align-items:flex-start;

@@ -302,13 +302,6 @@ textarea {
   font-size: 12px;
 }
 
-.ide-panel textarea {
-  font-size: 13px;
-  line-height: 1.7;
-  padding: 18px 20px;
-  min-height: 340px;
-}
-
 .challenge-workspace {
   grid-template-columns: minmax(0, 1fr) 360px;
   align-items: start;
@@ -905,11 +898,6 @@ textarea {
 
   .sample-io {
     grid-template-columns: 1fr;
-  }
-
-  .ide-panel textarea {
-    height: 260px;
-    font-size: 12px;
   }
 
   .ide-actions {
