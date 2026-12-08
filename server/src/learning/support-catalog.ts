@@ -23,6 +23,8 @@ export const supportCatalog: readonly HelpTopic[] = [
     answer: 'Open My Learning and select Java, Python, or C#. Choose a published lesson in that track. If the lesson has an attachment, open its PDF from the lesson page.' },
   { id: 'progress', title: 'Lesson completion, points, and levels', roles: ['Student'], url: '/my-learning',
     answer: 'Select Complete lesson on a published lesson to record your progress. First-time lesson, challenge, and quiz completions each award 5 points. My Learning shows your lesson and challenge progress, points, and level.' },
+  { id: 'weekly-practice', title: 'Weekly practice goal', roles: ['Student'], url: '/my-learning',
+    answer: 'Practice on any three days from Monday through Sunday, Manila time. A new lesson completion, first passing challenge, or classroom quiz submission counts toward the day. My Learning shows the milestone when you reach three days and links to your next activity.' },
   { id: 'practice', title: 'Practice editor and language selection', roles: learners, url: '/challenges',
     answer: 'Open Practice, choose Java, Python, or C#, and select a challenge. The editor supports indentation, find and replace, line navigation, and code folding. Edits are available while Practice is open. Reloading restores the starter code.' },
   { id: 'practice-grading', title: 'Running code and submitting for grading', roles: learners, url: '/challenges',

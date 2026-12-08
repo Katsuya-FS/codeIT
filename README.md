@@ -29,6 +29,12 @@ For a production build, run `npm run build`, then start the API with `npm --work
 
 Implemented API slices include authentication, Administrator role/account and curriculum management, learner lesson catalog/detail/completion/progress, language-filtered challenge lists and submissions, teacher/student classroom routes, and classroom quiz routes. Challenge code runs in a local-only interpreter. Java, Python, and C# support the limited syntax used by their included exercises; unsupported syntax appears as an interpreter message.
 
+### Weekly practice
+
+My Learning shows a three-day practice goal for the Monday–Sunday week in Asia/Manila. A first completion of a lesson, first passing challenge, or submitted classroom quiz counts toward one practice day. Students can see their current milestone and get a link to the next activity. Progress uses existing completion records and carries no additional XP.
+
+Run `npm --workspace server run test:weekly-practice` to check the week boundary, access controls, and report calculations. To compare practice engagement before and after rollout, use the server's read-only report with two completed Monday dates, baseline first. For example, `npm --workspace server run report:weekly-practice -- 2026-11-23 2026-11-30`. The report includes the share of active students who practiced on a second day and the share who reached three days.
+
 ### Initial administrator
 
 After applying migrations, run `npm --workspace server run bootstrap:admin` once with `ADMIN_EMAIL`, `ADMIN_DISPLAY_NAME`, and a unique `ADMIN_PASSWORD` of at least 16 characters supplied through the deployment environment. Remove the bootstrap password from the environment immediately afterward. The command refuses to create a second administrator. There is no public administrator registration.

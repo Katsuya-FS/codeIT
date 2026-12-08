@@ -19,12 +19,13 @@ type Progress = {
 };
 export type ChallengeProgress = {
   id: string;
+  title: string;
   language: string;
   sequence: number;
   completed: boolean | number;
 };
 
-function useLearningResource<T>(token: string | null, endpoint: string, refreshOnProgress = false) {
+export function useLearningResource<T>(token: string | null, endpoint: string, refreshOnProgress = false) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ owner: string; data?: T; error?: boolean }>();
   useEffect(() => {
@@ -99,8 +100,12 @@ export function DashboardTrack({ track, to, action, progress, emptyMessage }: {
   );
 }
 
-export function ChallengeProgressPanel({ token, student }: { token: string | null; student: boolean }) {
+export function useChallengeCatalog(token: string | null, student: boolean) {
   const catalog = useLearningResource<ChallengeProgress[]>(token, "/challenges?language=all", student);
+  return { ...catalog, loading: Boolean(token && !catalog.data && !catalog.error) };
+}
+
+export function ChallengeProgressPanel({ catalog, student }: { catalog: ReturnType<typeof useChallengeCatalog>; student: boolean }) {
   return (
     <section className="panel activity-panel">
       <div className="panel-heading">
@@ -111,7 +116,7 @@ export function ChallengeProgressPanel({ token, student }: { token: string | nul
       </div>
       {catalog.error ? (
         <p role="status">Challenges could not load. <button className="text-button" onClick={catalog.retry}>Retry challenges</button></p>
-      ) : token && !catalog.data && <p role="status">Loading challenges…</p>}
+      ) : catalog.loading && <p role="status">Loading challenges…</p>}
       <div className="dashboard-paths">
         {tracks.map((track) => {
           const challenges = catalog.data?.filter((item) => item.language === track.slug) ?? [];

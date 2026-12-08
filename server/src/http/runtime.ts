@@ -9,6 +9,7 @@ import { ClassroomsService } from '../classrooms/classrooms.service';
 import { validateEnvironment } from '../config/environment';
 import type { createDataSource } from '../create-data-source';
 import { LeaderboardsController, LeaderboardsService, leaderboardsRoutes } from '../gamification/leaderboards';
+import { weeklyPracticeRoutes } from '../gamification/weekly-practice';
 import { AccountsController, accountsRoutes } from '../identity/accounts.controller';
 import { AdminDashboardController, adminDashboardRoutes } from '../identity/admin-dashboard.controller';
 import { AuthController, authRoutes } from '../identity/auth.controller';
@@ -84,6 +85,7 @@ async function initializeApi() {
     ...classroomLessonsRoutes(new ClassroomLessonsController(new ClassroomLessonsService(db, config))),
     ...classroomQuizzesRoutes(new ClassroomQuizzesController(new ClassroomQuizzesService(db))),
     ...leaderboardsRoutes(new LeaderboardsController(new LeaderboardsService(db))),
+    ...weeklyPracticeRoutes(db),
   ], auth, config);
 }
 

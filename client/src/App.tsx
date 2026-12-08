@@ -1,4 +1,5 @@
-import { type ChallengeProgress, type CourseModule, ChallengeProgressPanel, DashboardTrack, languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "./learningPath";
+import { type ChallengeProgress, type CourseModule, ChallengeProgressPanel, DashboardTrack, languagePath, LearningFeedback, PathMeter, tracks, useChallengeCatalog, useLearningPath } from "./learningPath";
+import WeeklyPractice from "./WeeklyPractice";
 import { LandingPage, TrackPage, safeTrackReturn } from "./Landing";
 import AppearanceControl from "./AppearanceControl";
 import CodeITSupport from "./CodeITSupport";
@@ -186,7 +187,7 @@ function App() {
         </Link>
         {(!landing || !compact) && <nav className={landing ? "story-links" : "main-nav"} aria-label="System navigation">{systemLinks}</nav>}
         <div className="top-actions">
-          <AppearanceControl compact={landing} open={openPanel === "appearance"} onToggle={() => setOpenPanel(openPanel === "appearance" ? null : "appearance")} />
+          <AppearanceControl compact open={openPanel === "appearance"} onToggle={() => setOpenPanel(openPanel === "appearance" ? null : "appearance")} />
           {user ? (
             <div className="header-disclosure" data-panel="profile">
               <button
@@ -868,9 +869,12 @@ function Dashboard({
 }) {
   const student = user?.role === "Student";
   const state = useLearningPath(accessToken, student);
+  const challenges = useChallengeCatalog(accessToken, student);
   const { hash } = useLocation();
   useEffect(() => {
-    if (hash === "#continue") document.getElementById("continue")?.scrollIntoView();
+    if (hash === "#continue" || hash === "#learning-paths") {
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+    }
   }, [hash]);
   const { total: completedCount = 0, completedChallengeCount = 0, availableLessonCount = 0,
     availableChallengeCount = 0, totalPoints = 0, level = null, levelProgressPercent: levelProgress = 0 } = state.progress.data ?? {};
@@ -883,19 +887,8 @@ function Dashboard({
     : 0;
   return (
     <main id="overview" className="page-content">
-      <div className="welcome-row">
+      <div className="welcome-row workspace-heading">
         <div>
-          <p className="eyebrow">
-            {new Date()
-              .toLocaleDateString("en-US", {
-                weekday: "long",
-                month: "long",
-                day: "numeric",
-                year: "numeric",
-              })
-              .toUpperCase()}{" "}
-            <span className="eyebrow-dot" /> CODEIT LEARNING
-          </p>
           <h1>
             {user
               ? `Good to see you, ${user.displayName.split(" ")[0]}.`
@@ -906,6 +899,11 @@ function Dashboard({
           </p>
         </div>
       </div>
+      {student && accessToken && <WeeklyPractice token={accessToken}
+        modules={state.catalog.data && state.modules}
+        completed={state.completed}
+        challenges={challenges.data}
+      />}
       <section id="continue" className="continue-card">
         <div className="continue-copy">
           <div className="lesson-meta">
@@ -1002,7 +1000,7 @@ function Dashboard({
             </button>
           </div>
           {accessToken && <LearningFeedback state={state} student={student}/>}
-          <div className="dashboard-paths">{tracks.map(track => {
+          <div className="dashboard-paths" id="learning-paths">{tracks.map(track => {
             const path = languagePath(state.modules, track.slug, state.completed);
             const action = !state.completed || !path.total ? "Explore" : path.finished ? "Review" : path.count ? "Continue" : "Start";
             return <DashboardTrack
@@ -1016,7 +1014,7 @@ function Dashboard({
           })}</div>
         </div>
         <div className="side-stack">
-          <ChallengeProgressPanel token={accessToken} student={student} />
+          <ChallengeProgressPanel catalog={challenges} student={student} />
           <div className="panel classroom-prompt">
             <span className="classroom-symbol">
               <GraduationCap size={18} />

@@ -1,4 +1,5 @@
 import { studentSummary } from './student-summary';
+import { courseModuleLanguage } from './course-language';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/errors';
 import { randomUUID } from 'node:crypto';
 import { DataSource, DeepPartial, ObjectLiteral, Repository } from 'typeorm';
@@ -28,7 +29,7 @@ export class LearningService {
       .orderBy('module.sequence', 'ASC').addOrderBy('lesson.sequence', 'ASC').addOrderBy('version.versionNumber', 'DESC').getMany();
     return modules.map((module) => ({
       id: module.id, title: module.title, sequence: module.sequence,
-      language: /c#|csharp/i.test(module.title) ? 'csharp' : /python/i.test(module.title) ? 'python' : /java/i.test(module.title) ? 'java' : 'general',
+      language: courseModuleLanguage(module.title),
       lessons: module.lessons.map((lesson) => ({
         id: lesson.id, title: lesson.title, sequence: lesson.sequence,
         currentVersion: this.latestPublished(lesson.versions),

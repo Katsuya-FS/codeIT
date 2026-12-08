@@ -1,0 +1,108 @@
+.weekly-practice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem 2rem;
+  margin-bottom: 1rem;
+  padding: 1rem 1.2rem;
+  border-inline-start: 3px solid var(--ui-purple);
+}
+
+.weekly-practice-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.weekly-practice-heading,
+.weekly-practice-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35rem .75rem;
+}
+
+.weekly-practice h2 {
+  margin: 0;
+  font: 700 1.1rem/1.35 Inter, sans-serif;
+}
+
+.weekly-practice-heading > span,
+.weekly-practice-summary > span,
+.weekly-practice-next > span,
+.weekly-practice > p {
+  font-size: .8rem;
+}
+
+.weekly-practice-summary {
+  margin: .65rem 0 .75rem;
+}
+
+.weekly-practice-summary > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+}
+
+.weekly-practice-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 3rem));
+  gap: .35rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.weekly-practice-calendar li {
+  display: grid;
+  justify-items: center;
+  gap: .15rem;
+  padding: .3rem .1rem;
+  border: 1px solid var(--ui-line);
+  border-radius: 8px;
+  font-size: .75rem;
+}
+
+.weekly-practice-calendar li > span {
+  display: grid;
+  place-items: center;
+  min-height: 1.15rem;
+  line-height: 1;
+}
+
+.weekly-practice-calendar .weekly-practiced {
+  border-color: var(--ui-purple);
+  background: #f1eafa;
+  color: #49276a;
+  font-weight: 700;
+}
+
+:root[data-theme="dark"] .weekly-practice-calendar .weekly-practiced {
+  background: var(--lilac);
+  color: var(--accent);
+}
+
+.weekly-practice-next {
+  display: grid;
+  justify-items: start;
+  gap: .35rem;
+  max-width: 22rem;
+  min-width: 0;
+}
+
+.weekly-practice-next .button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.weekly-practice-next svg {
+  flex-shrink: 0;
+}
+
+@media (max-width: 650px) {
+  .weekly-practice {
+    display: grid;
+    gap: .9rem;
+    padding: .9rem;
+  }
+}
