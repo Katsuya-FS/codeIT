@@ -147,7 +147,7 @@
   }
   & ::placeholder { color: #ad9fb9; opacity: 1; }
   & :is(.text-button, .back-link, .challenge-button, .classroom-profile-link,
-    .assignment-open, .profile-menu a, .auth-switch a, .profile-role,
+    .profile-menu a, .auth-switch a, .profile-role,
     .student-level-card strong, .profile-level strong, .quiz-score, .quiz-final-score strong,
     .footer a, .profile-menu button, .catalog-lesson,
     .main-nav a[aria-current], .admin-table-action) { color: var(--accent); }

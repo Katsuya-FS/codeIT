@@ -1,3 +1,4 @@
+import { Skeleton } from "./Feedback";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
@@ -116,8 +117,8 @@ export function ChallengeProgressPanel({ catalog, student }: { catalog: ReturnTy
       </div>
       {catalog.error ? (
         <p role="status">Challenges could not load. <button className="text-button" onClick={catalog.retry}>Retry challenges</button></p>
-      ) : catalog.loading && <p role="status">Loading challenges…</p>}
-      <div className="dashboard-paths">
+      ) : catalog.loading && <Skeleton label="Loading challenges" />}
+      {!catalog.loading && !catalog.error && <div className="dashboard-paths">
         {tracks.map((track) => {
           const challenges = catalog.data?.filter((item) => item.language === track.slug) ?? [];
           const total = challenges.length;
@@ -137,7 +138,7 @@ export function ChallengeProgressPanel({ catalog, student }: { catalog: ReturnTy
             />
           );
         })}
-      </div>
+      </div>}
     </section>
   );
 }
@@ -145,7 +146,7 @@ export function ChallengeProgressPanel({ catalog, student }: { catalog: ReturnTy
 export function LearningFeedback({ state, student }: { state: ReturnType<typeof useLearningPath>; student: boolean }) {
   const { catalog, progress } = state;
   return <>{catalog.error ? <p role="status">Lessons could not load. <button className="text-button" onClick={catalog.retry}>Retry lessons</button></p>
-    : !catalog.data && <p role="status">Loading lessons…</p>}
+    : !catalog.data && <Skeleton label="Loading lessons" />}
     {student && (progress.error ? <p role="status">Your progress could not load. <button className="text-button" onClick={progress.retry}>Retry progress</button></p>
-    : !progress.data && <p role="status">Loading your progress…</p>)}</>;
+    : !progress.data && <Skeleton label="Loading your progress" rows={1} />)}</>;
 }

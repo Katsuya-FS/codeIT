@@ -1,3 +1,4 @@
+import { Skeleton } from "./Feedback";
 import { ArrowRight, Check } from "lucide-react";
 import { useEffect } from "react";
 import { Link } from "react-router-dom";
@@ -69,7 +70,7 @@ export default function WeeklyPractice({ token, modules, completed, challenges }
     return (
       <section className="panel weekly-practice" aria-label="Weekly practice goal">
         <h2>Weekly practice goal</h2>
-        <p role="status">{error ? "Weekly practice could not load." : "Loading weekly practice…"}</p>
+        {error ? <p role="status">Weekly practice could not load.</p> : <Skeleton label="Loading weekly practice" rows={2} />}
         {error && <button className="text-button" type="button" onClick={retry}>Retry weekly practice</button>}
       </section>
     );

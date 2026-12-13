@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from "react";
+﻿import { flushSync } from "react-dom";
+import { useLayoutEffect, useState } from "react";
 
 import { Monitor, Moon, Sun } from "lucide-react";
 
@@ -20,7 +21,7 @@ export default function AppearanceControl({ compact, open, onToggle }: {
     return saved === "light" || saved === "dark" ? saved : "system";
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     function apply() {
       const theme = mode === "system" ? (media.matches ? "dark" : "light") : mode;
@@ -35,8 +36,18 @@ export default function AppearanceControl({ compact, open, onToggle }: {
     return () => media.removeEventListener("change", apply);
   }, [mode]);
 
-  function selectMode(choice: Appearance) {
-    setMode(choice);
+  function selectMode(choice: Appearance, control: HTMLInputElement) {
+    const root = document.documentElement;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!reduce && document.startViewTransition) {
+      const { left, top, width, height } = control.getBoundingClientRect();
+      root.style.setProperty("--reveal-x", (left + width / 2) + "px");
+      root.style.setProperty("--reveal-y", (top + height / 2) + "px");
+      const transition = document.startViewTransition(() => flushSync(() => setMode(choice)));
+      transition.types?.add("appearance");
+    } else {
+      setMode(choice);
+    }
     try {
       localStorage.setItem("codeit.appearance", choice);
     } catch { /* Keep the choice in memory if storage is unavailable. */ }
@@ -48,7 +59,7 @@ export default function AppearanceControl({ compact, open, onToggle }: {
       {choices.map(({ value, label, Icon }) => (
         <label className="appearance-choice" key={value} title={label === "System" ? "Follow system appearance" : label + " mode"}>
           <input type="radio" name="codeit-appearance" value={value} aria-label={label}
-            checked={mode === value} onChange={() => selectMode(value)} />
+            checked={mode === value} onChange={event => selectMode(value, event.currentTarget)} />
           <Icon size={16} aria-hidden="true" />
           <span>{label}</span>
         </label>

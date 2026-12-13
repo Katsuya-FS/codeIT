@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useState, ViewTransition } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowDown, ArrowRight, BookOpen, Braces, Code2, Check, Flag, Play, Trophy } from "lucide-react";
+import { ArrowDown, ArrowRight, BookOpen, Terminal, Code2, Check, Flag, Play, Trophy } from "lucide-react";
 import { languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "./learningPath";
+import { EmptyState } from "./Feedback";
 function LanguageEmblem({ logo, slug }: { logo: string; slug: string }) {
   return <ViewTransition name={`language-emblem-${slug}`} default="none" share="language-emblem">
     <span className="track-icon"><img src={logo} alt="" width={48} height={48} /></span>
@@ -15,6 +16,25 @@ const steps = [
   { title: "Solve a challenge", detail: "Write a solution, run your code, and use the feedback to try again.", icon: Code2 },
   { title: "Earn your next level", detail: "Collect EXP as you complete activities and unlock new level titles.", icon: Trophy },
 ];
+
+const samples = [
+  { name: "Java", file: "Main.java", lines: ['class Main {', '  public static void main(String[] args) {', '    System.out.println("Hello, world!");', '  }', '}'] },
+  { name: "Python", file: "main.py", lines: ['message = "Hello, world!"', 'print(message)'] },
+  { name: "C#", file: "Program.cs", lines: ['using System;', '', 'Console.WriteLine("Hello, world!");'] },
+];
+
+function LanguagePreview() {
+  const [sample, setSample] = useState(samples[0]);
+  return <div className="language-preview">
+    <div className="preview-title"><Code2 size={17} /><span>{sample.file}</span></div>
+    <div className="preview-choices" role="group" aria-label="Code sample language">{samples.map(item =>
+      <button key={item.name} aria-pressed={sample === item} onClick={() => setSample(item)}>{item.name}</button>
+    )}</div>
+    <pre key={sample.name}>{sample.lines.map((line, i) => <code key={i}><i aria-hidden="true">{i + 1}</i>{line.split(/(".*?"|\b(?:class|public|static|void|using)\b)/g).map((part, index) =>
+      <span key={index} className={part.startsWith('"') ? "sample-string" : index % 2 ? "sample-keyword" : undefined}>{part}</span>)} </code>)}</pre>
+    <div className="preview-output"><Terminal size={16} aria-label="Output" /><samp>Hello, world!</samp></div>
+  </div>;
+}
 
 export function LandingPage() {
   const [step, setStep] = useState(0);
@@ -34,9 +54,9 @@ export function LandingPage() {
   }, []);
   return <main className="story">
     <section id="welcome" className="story-hero"><div><h1>Learn to code, one challenge at a time.</h1>
-      <p>Welcome to CodeIT. Explore programming lessons, put your skills to work in coding challenges, and earn EXP along the way.</p>
+      <p>Choose a language, build your skills with short lessons, and put each concept to work in a coding challenge.</p>
       <a className="quest-button" href="#languages">Choose a language <ArrowDown size={18}/></a></div>
-      <div className="quest-art" aria-hidden="true"><div className="orbit"><span><Braces size={56}/></span><BookOpen/><Trophy/></div></div>
+      <LanguagePreview />
     </section>
     <section id="how" className="story-how"><h2>How it works</h2><div className="quest-path">{steps.map((item, i) =>
       <article className="quest-step" data-active={step === i} key={item.title}><span><item.icon/></span><div><h3>{item.title}</h3><p>{item.detail}</p></div></article>)}</div></section>
@@ -63,7 +83,7 @@ export function TrackPage({ ready, token, student }: { ready: boolean; token: st
     </div></header>
     {!ready && <p role="status">Loading…</p>}
     {token && <><LearningFeedback state={state} student={student}/>
-    {state.catalog.data && !path.total && <p>No published lessons yet.</p>}
+    {state.catalog.data && !path.total && <EmptyState>No published lessons yet. Explore another language to keep learning.</EmptyState>}
     {path.chapters.map((module,index) => <section key={module.id} className="path-chapter">
       <span className="chapter-number">Module {index + 1}</span><h2>{module.title}</h2>
       <ol>{module.lessons.map((lesson,i) => {

@@ -1,3 +1,4 @@
+import { EmptyState, Skeleton } from "./Feedback";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "./api";
@@ -81,11 +82,11 @@ export function Leaderboard({ viewerId, classroomId }: { viewerId: string; class
   return <section className="panel leaderboard" aria-label={classroomId ? "Classroom leaderboard" : "Overall standings"}>
     {classroomId && <h2>Classroom Leaderboard</h2>}
     <p className="leaderboard-description">{classroomId ? "Current classroom members ranked by lifetime CodeIT points." : "Active students ranked by lifetime CodeIT points."}</p>
-    {!current || (lastPage !== null && page > lastPage) ? <p role="status">Loading standings…</p> : current.unavailable ? (
+    {!current || (lastPage !== null && page > lastPage) ? <Skeleton label="Loading standings" rows={5} /> : current.unavailable ? (
       <p role="status">This leaderboard is unavailable to your account.</p>
     ) : !standings ? (
       <><p role="alert">Could not load the leaderboard.</p><button type="button" className="button button-secondary" onClick={() => setAttempt((value) => value + 1)}>Retry</button></>
-    ) : standings.totalEntries === 0 ? <p>No students to rank yet.</p> : (
+    ) : standings.totalEntries === 0 ? <EmptyState>No students to rank yet.</EmptyState> : (
       <table className="leaderboard-table">
         <thead><tr><th scope="col">Rank</th><th scope="col">Name</th><th scope="col">Title</th><th scope="col">Earned Points</th></tr></thead>
         <tbody>{standings.entries.map((entry, index) => (

@@ -6,6 +6,7 @@ import './styles.css';
 import './ui-polish.css';
 import './appearance.css';
 import './landing.css';
+import './interactions.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>,

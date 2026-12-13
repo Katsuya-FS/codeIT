@@ -1,4 +1,7 @@
 import { type ChallengeProgress, type CourseModule, ChallengeProgressPanel, DashboardTrack, languagePath, LearningFeedback, PathMeter, tracks, useChallengeCatalog, useLearningPath } from "./learningPath";
+import { Checkpoints, EmptyState, ReviewSelection, Skeleton, UnpublishDialog } from "./Feedback";
+import { SwipeRow } from "./SwipeRow";
+import SkillMap from "./SkillMap";
 import WeeklyPractice from "./WeeklyPractice";
 import { LandingPage, TrackPage, safeTrackReturn } from "./Landing";
 import AppearanceControl from "./AppearanceControl";
@@ -40,6 +43,7 @@ import {
   Braces,
   Check,
   ChevronDown,
+  CircleAlert,
   CircleHelp,
   Code2,
   GraduationCap,
@@ -176,6 +180,7 @@ function App() {
   </div>;
   return (
     <div className="app-shell">
+      <SkillMap />
       <header ref={header} className={landing ? "topbar story-header" : "topbar"}>
         <Link to="/" className="brand">
           <span className="brand-mark">
@@ -227,6 +232,7 @@ function App() {
           path="/login"
           element={
             <AuthPage
+              key="login"
               mode="login"
               onAuthenticated={saveUser}
               setNotice={setNotice}
@@ -237,6 +243,7 @@ function App() {
           path="/register"
           element={
             <AuthPage
+              key="register"
               mode="register"
               onAuthenticated={saveUser}
               setNotice={setNotice}
@@ -381,6 +388,7 @@ function CompletionPopup({
       aria-label={`${celebration.unlockedTitle ? `Title unlocked: ${celebration.unlockedTitle}. ` : ""}${label}: ${celebration.levelUp ? `Level ${celebration.levelUp}` : celebration.title}, ${celebration.points} EXP earned`}
     >
       <span className="completion-popup-icon" aria-hidden="true">
+        <span className="reward-particles" aria-hidden="true">{Array.from({ length: 8 }, (_, i) => <i key={i} style={{ rotate: `${i * 45}deg` }} />)}</span>
         <Trophy size={22} />
         <Sparkles className="completion-sparkle" size={14} />
       </span>
@@ -407,6 +415,30 @@ function CompletionPopup({
   );
 }
 
+type AuthField = "displayName" | "email" | "password";
+type AuthErrors = Partial<Record<AuthField, string>>;
+
+function validateAuthField(name: AuthField, value: string, registering: boolean) {
+  if (name === "displayName") {
+    if (value.trim().length < 2) return "Enter at least 2 characters.";
+    if (value.length > 80) return "Use up to 80 characters.";
+  }
+  if (name === "email") {
+    if (!value.trim()) return "Enter your email address.";
+    if (value.trim().length > 254) return "Use up to 254 characters.";
+    if (!/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value.trim())) return "Enter a valid email address.";
+  }
+  if (name === "password") {
+    if (!value) return "Enter your password.";
+    if (value.length > 128) return "Use up to 128 characters.";
+    if (registering && value.length < 10) {
+      const remaining = 10 - value.length;
+      return `Add ${remaining} more character${remaining === 1 ? "" : "s"}.`;
+    }
+  }
+  return "";
+}
+
 function AuthPage({
   mode,
   onAuthenticated,
@@ -421,84 +453,88 @@ function AuthPage({
   const [params] = useSearchParams();
   const returnTo = safeTrackReturn(params.get("returnTo"));
   const isRegister = mode === "register";
-  const [values, setValues] = useState({
-    displayName: "",
-    email: "",
-    password: "",
-  });
-  const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [feedback, setFeedback] = useState<AuthErrors>({});
+  const [serverErrors, setServerErrors] = useState<AuthErrors>({});
   const [formError, setFormError] = useState("");
-  const validation = (field: string, value: string) => {
-    if (field === "displayName" && isRegister && value.trim().length < 2)
-      return "Enter at least 2 characters.";
-    if (field === "email" && !value) return "Email address is required.";
-    if (field === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
-      return "Enter a valid email address.";
-    if (field === "password" && !value) return "Password is required.";
-    if (field === "password" && isRegister && value.length < 10)
-      return "Use at least 10 characters.";
-    if (field === "password" && value.length > 128)
-      return "Use no more than 128 characters.";
-    return "";
-  };
-  const change = (field: string, value: string) => {
-    setValues((current) => ({ ...current, [field]: value }));
-    setFormError("");
-    if (touched[field])
-      setErrors((current) => ({
-        ...current,
-        [field]: validation(field, value),
-      }));
-  };
-  const blur = (field: string) => {
-    setTouched((current) => ({ ...current, [field]: true }));
-    setErrors((current) => ({
-      ...current,
-      [field]: validation(field, values[field as keyof typeof values]),
-    }));
-  };
-  const field = (
-    name: "displayName" | "email" | "password",
-    label: string,
-    input: ReactNode,
-  ) => (
-    <label className="auth-field">
-      {label}
-      {input}
-      {touched[name] &&
-        (errors[name] || (values[name] ? "Looks good." : "")) && (
-          <small
-            className={`field-validation ${errors[name] ? "field-error" : "field-valid"}`}
-            role="status"
-          >
-            {errors[name] || "Looks good."}
-          </small>
-        )}
-    </label>
-  );
+  const timers = useRef<Partial<Record<AuthField, number>>>({});
+  useEffect(() => {
+    const pending = timers.current;
+    return () => Object.values(pending).forEach(id => window.clearTimeout(id));
+  }, []);
+
+  function check(name: AuthField, value: string, immediate = false) {
+    window.clearTimeout(timers.current[name]);
+    const update = () => {
+      const error = validateAuthField(name, value, isRegister);
+      setFeedback(current => ({ ...current, [name]: error }));
+    };
+    if (immediate) {
+      update();
+    } else {
+      setFormError("");
+      setServerErrors(current => ({ ...current, [name]: undefined }));
+      setFeedback(current => ({ ...current, [name]: undefined }));
+      timers.current[name] = window.setTimeout(update, 300);
+    }
+  }
+
+  function field(name: AuthField, label: string, placeholder: string) {
+    const error = serverErrors[name] || feedback[name];
+    const valid = error === "" && (isRegister || name !== "password");
+    const success = name === "password" ? "Password length requirement met." :
+      name === "email" ? "Email format looks good." : "Name looks good.";
+    const hint = isRegister && name === "password" ? "Use at least 10 characters." : "";
+    return (
+      <div className="auth-field">
+        <label htmlFor={name}>{label}</label>
+        <input
+          id={name}
+          name={name}
+          type={name === "displayName" ? "text" : name}
+          autoComplete={name === "displayName" ? "name" : name === "email" ? "email" : isRegister ? "new-password" : "current-password"}
+          required
+          placeholder={placeholder}
+          minLength={name === "displayName" ? 2 : name === "password" && isRegister ? 10 : 1}
+          maxLength={name === "email" ? 254 : name === "password" ? 128 : 80}
+          readOnly={busy}
+          onChange={event => check(name, event.currentTarget.value)}
+          onBlur={event => check(name, event.currentTarget.value, true)}
+          aria-invalid={Boolean(error)}
+          aria-describedby={name + "-feedback"}
+        />
+        <small id={name + "-feedback"} role="status"
+          className={`field-validation ${error ? "field-error" : valid ? "field-valid" : ""}`}>
+          {error ? <CircleAlert size={14} aria-hidden="true" /> : valid && <Check size={14} aria-hidden="true" />}
+          {error || (valid ? success : hint)}
+        </small>
+      </div>
+    );
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setFormError("");
-    const nextErrors = Object.fromEntries(
-      (isRegister
-        ? ["displayName", "email", "password"]
-        : ["email", "password"]
-      )
-        .map((name) => [
-          name,
-          validation(name, values[name as keyof typeof values]),
-        ])
-        .filter(([, message]) => message),
-    );
-    setErrors(nextErrors);
-    setTouched((current) => ({
-      ...current,
-      displayName: true,
-      email: true,
-      password: true,
-    }));
-    if (Object.keys(nextErrors).length) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const values = {
+      displayName: String(data.get("displayName") ?? "").trim(),
+      email: String(data.get("email") ?? "").trim(),
+      password: String(data.get("password") ?? ""),
+    };
+    const names: AuthField[] = isRegister ? ["displayName", "email", "password"] : ["email", "password"];
+    const next: AuthErrors = {};
+    for (const name of names) {
+      window.clearTimeout(timers.current[name]);
+      next[name] = validateAuthField(name, values[name], isRegister);
+    }
+    setServerErrors({});
+    setFeedback(next);
+    const invalid = names.find(name => next[name]);
+    if (invalid) {
+      form.querySelector<HTMLInputElement>(`[name="${invalid}"]`)?.focus();
+      return;
+    }
     setBusy(true);
     try {
       const payload = isRegister
@@ -521,7 +557,7 @@ function AuthPage({
           );
           return;
         }
-        const fieldErrors: Record<string, string> = {};
+        const fieldErrors: AuthErrors = {};
         for (const message of messages) {
           const fieldName = message.toLowerCase().includes("email")
             ? "email"
@@ -532,7 +568,7 @@ function AuthPage({
                 : "";
           if (fieldName) fieldErrors[fieldName] = message;
         }
-        setErrors(fieldErrors);
+        setServerErrors(fieldErrors);
         if (!Object.keys(fieldErrors).length) setNotice(messages.join(" "));
         return;
       }
@@ -570,57 +606,9 @@ function AuthPage({
             : "Sign in and pick up where you left off."}
         </p>
         <form className="auth-form" onSubmit={submit} noValidate>
-          {isRegister &&
-            field(
-              "displayName",
-              "Full name",
-              <input
-                name="displayName"
-                autoComplete="name"
-                placeholder="Alex Morgan"
-                value={values.displayName}
-                onChange={(event) => change("displayName", event.target.value)}
-                onBlur={() => blur("displayName")}
-                required
-                minLength={2}
-                maxLength={80}
-                aria-invalid={!!errors.displayName}
-              />,
-            )}
-          {field(
-            "email",
-            "Email address",
-            <input
-              name="email"
-              type="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              value={values.email}
-              onChange={(event) => change("email", event.target.value)}
-              onBlur={() => blur("email")}
-              required
-              aria-invalid={!!errors.email}
-            />,
-          )}
-          {field(
-            "password",
-            "Password",
-            <input
-              name="password"
-              type="password"
-              autoComplete={isRegister ? "new-password" : "current-password"}
-              placeholder={
-                isRegister ? "At least 10 characters" : "Your password"
-              }
-              value={values.password}
-              onChange={(event) => change("password", event.target.value)}
-              onBlur={() => blur("password")}
-              required
-              minLength={isRegister ? 10 : 1}
-              maxLength={128}
-              aria-invalid={!!errors.password}
-            />,
-          )}
+          {isRegister && field("displayName", "Full name", "Alex Morgan")}
+          {field("email", "Email address", "you@example.com")}
+          {field("password", "Password", isRegister ? "Create a password" : "Your password")}
           {formError && (
             <p className="auth-form-error" role="alert">
               {formError}
@@ -779,7 +767,7 @@ function ProfilePage({
   if (!profile)
     return (
       <main className="profile-page">
-        <p>Loading profile…</p>
+        <Skeleton label="Loading profile…" />
       </main>
     );
   const student = profile.role === "Student";
@@ -1000,7 +988,7 @@ function Dashboard({
             </button>
           </div>
           {accessToken && <LearningFeedback state={state} student={student}/>}
-          <div className="dashboard-paths" id="learning-paths">{tracks.map(track => {
+          <div className="dashboard-paths" id="learning-paths">{(!accessToken || state.catalog.data) && tracks.map(track => {
             const path = languagePath(state.modules, track.slug, state.completed);
             const action = !state.completed || !path.total ? "Explore" : path.finished ? "Review" : path.count ? "Continue" : "Start";
             return <DashboardTrack
@@ -1152,6 +1140,8 @@ function AdminPage({
   const [accountDraft, setAccountDraft] = useState("");
   const [accountSearch, setAccountSearch] = useState("");
   const [accountsBusy, setAccountsBusy] = useState(false);
+  const [selectedLessons, setSelectedLessons] = useState<string[]>([]);
+  const [pendingLesson, setPendingLesson] = useState<AdminLesson | null>(null);
   const [lessonPage, setLessonPage] = useState(1);
   const [lessonDraft, setLessonDraft] = useState("");
   const [lessonSearch, setLessonSearch] = useState("");
@@ -1351,6 +1341,7 @@ function AdminPage({
       const result = await getAdminData<AdminPageResult<AdminLesson>>(
         `/admin/dashboard/lessons?${params.toString()}`,
       );
+      setSelectedLessons([]);
       setLessons(result);
       setLessonPage(result.page);
     } catch (reason) {
@@ -1362,12 +1353,7 @@ function AdminPage({
     }
   }
   async function unpublishLesson(lesson: AdminLesson) {
-    if (
-      !window.confirm(
-        `Unpublish “${lesson.title}”? Students will no longer see it, and existing completion records will be kept.`,
-      )
-    )
-      return;
+    setPendingLesson(null);
     setLessonsBusy(true);
     setError("");
     try {
@@ -2017,7 +2003,11 @@ function AdminPage({
               <tbody>
                 {lessons?.data.map((lesson) => (
                   <tr key={lesson.id}>
-                    <td>{lesson.title}</td>
+                    <td><label className="lesson-select"><input type="checkbox" checked={selectedLessons.includes(lesson.id)}
+                        onChange={event => {
+                          const checked = event.currentTarget.checked;
+                          setSelectedLessons(current => checked ? [...current, lesson.id] : current.filter(id => id !== lesson.id));
+                        }} />{lesson.title}</label></td>
                     <td>{lesson.moduleTitle}</td>
                     <td>
                       {lesson.publishedVersion
@@ -2036,7 +2026,7 @@ function AdminPage({
                         <button
                           className="admin-table-action danger-action"
                           disabled={lessonsBusy}
-                          onClick={() => void unpublishLesson(lesson)}
+                          onClick={() => setPendingLesson(lesson)}
                         >
                           Unpublish
                         </button>
@@ -2055,10 +2045,12 @@ function AdminPage({
               </tbody>
             </table>
             {!lessonsBusy && !lessons?.data.length && (
-              <p className="admin-empty">No lessons found in this view.</p>
+              <EmptyState>No lessons found in this view. Try changing your filters.</EmptyState>
             )}
             {lessonsBusy && <p className="admin-empty">Loading lessons…</p>}
           </div>
+          <ReviewSelection titles={(lessons?.data ?? []).filter(item => selectedLessons.includes(item.id)).map(item => item.title)} clear={() => setSelectedLessons([])} />
+          {pendingLesson && <UnpublishDialog title={pendingLesson.title} cancel={() => setPendingLesson(null)} confirm={() => void unpublishLesson(pendingLesson)} />}
           <AdminPager
             page={lessonPage}
             limit={lessons?.limit ?? ADMIN_PAGE_SIZE}
@@ -2258,9 +2250,7 @@ function LearningCatalog({ modules, completed }: { modules: CourseModule[]; comp
         ))}
       </div>
       {!visibleModules.length && (
-        <p className="admin-empty">
-          No lessons are available for this language yet.
-        </p>
+        <EmptyState>No lessons are available for this language yet. Choose another language to explore.</EmptyState>
       )}
       {visibleModules.map((module) => (
         <div className="catalog-module" key={module.id}>
@@ -2471,7 +2461,7 @@ function ClassroomLessonPostPanel({
         </article>
       ))}
       {!posts.length && (
-        <p className="classroom-muted">No classroom lessons posted yet.</p>
+        <EmptyState>No classroom lessons posted yet.</EmptyState>
       )}
       {previewUrl && (
         <div
@@ -2773,6 +2763,7 @@ function TeacherClassroomQuizzes({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />
+          {description.length > 0 && <small>{description.length}/1000 characters</small>}
         </label>
         <div className="quiz-settings">
           <label>
@@ -2951,7 +2942,7 @@ function TeacherClassroomQuizzes({
         </article>
       ))}
       {!quizzes.length && (
-        <p className="classroom-muted">No quizzes posted yet.</p>
+        <EmptyState>No quizzes posted yet.</EmptyState>
       )}
       {results && (
         <div className="quiz-results">
@@ -2972,7 +2963,7 @@ function TeacherClassroomQuizzes({
             </div>
           ))}
           {!results.results.length && (
-            <p className="classroom-muted">No submissions yet.</p>
+            <EmptyState>No submissions yet.</EmptyState>
           )}
         </div>
       )}
@@ -3227,7 +3218,7 @@ function ClassroomQuizAttempt({
           </button>
         </header>
         {loading ? (
-          <p>Opening quiz…</p>
+          <Skeleton label="Opening quiz…" />
         ) : !attempt ? (
           <p>Could not open this quiz.</p>
         ) : attempt.submittedAt ? (
@@ -3242,6 +3233,7 @@ function ClassroomQuizAttempt({
         ) : (
           <>
             <p>{attempt.description ?? quiz.description}</p>
+            <Checkpoints steps={attempt.questions.map(question => Boolean(question.selectedChoiceId))} label="questions answered" />
             {secondsLeft !== null && (
               <div className="quiz-countdown" aria-live="polite">
                 Time remaining: {Math.floor(secondsLeft / 60)}:
@@ -3365,11 +3357,11 @@ function ClassroomHeading({ title, children }: { title: string; children?: React
 
 function ClassroomDirectoryLink({ id, name, detail }: { id: string; name: string; detail: string }) {
   return (
-    <Link className="classroom-select" to={`/classrooms/${id}`}>
+    <SwipeRow to={`/classrooms/${id}`} name={name}><Link className="classroom-select" to={`/classrooms/${id}`}>
       <strong>{name}</strong>
       <small>{detail}</small>
       <ArrowRight size={18} aria-hidden="true" />
-    </Link>
+    </Link></SwipeRow>
   );
 }
 
@@ -3401,23 +3393,27 @@ function ClassroomUnavailable() {
 }
 
 function ClassroomAssignments({ activities, student = false }: { activities: ClassroomActivity[]; student?: boolean }) {
-  if (!activities.length) return <p className="classroom-muted">No challenges assigned yet.</p>;
-  return activities.map((activity) => (
-    <div className="classroom-assignment" key={activity.id}>
-      <Code2 size={16} aria-hidden="true" />
-      <span>
-        <strong>{activity.title}</strong>
-        <small>
-          {activity.difficulty} · {activity.language === "csharp" ? "C#" : activity.language === "python" ? "Python" : "Java"}
-        </small>
-      </span>
-      {student && (
-        <Link className="assignment-open" to={`/challenges?challenge=${activity.challengeId}&language=${activity.language}`}>
-          Open
-        </Link>
-      )}
-    </div>
-  ));
+  if (!activities.length) return <EmptyState>No challenges assigned yet.</EmptyState>;
+  return <div className="assignment-list">
+    {activities.map(activity => {
+      const to = student ? `/challenges?challenge=${activity.challengeId}&language=${activity.language}` : undefined;
+      const language = tracks.find(track => track.slug === activity.language)?.name ?? activity.language;
+      return (
+        <SwipeRow key={activity.id} to={to} name={activity.title}>
+          <div className="classroom-assignment">
+            <Code2 size={21} aria-hidden="true" />
+            <span>
+              <strong>{activity.title}</strong>
+              <small><span>{activity.difficulty}</span><span>{language}</span></small>
+            </span>
+            {to && <Link className="assignment-open" to={to} aria-label={`Open ${activity.title}`}>
+              Open <ArrowRight size={16} aria-hidden="true" />
+            </Link>}
+          </div>
+        </SwipeRow>
+      );
+    })}
+  </div>;
 }
 
 function ClassroomPage({
@@ -3450,6 +3446,9 @@ function ClassroomPage({
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
+  const [classroomError, setClassroomError] = useState("");
+  const [loadAttempt, setLoadAttempt] = useState(0);
+
   async function loadTeacher(preferredId?: string) {
     const response = await apiFetch("/classrooms/teacher");
     if (!response.ok) throw new Error("Unable to load your classrooms.");
@@ -3480,6 +3479,7 @@ function ClassroomPage({
       return;
     }
     setLoaded(false);
+    setClassroomError("");
     const load =
       user.role === "Teacher"
         ? loadTeacher()
@@ -3488,12 +3488,10 @@ function ClassroomPage({
           : Promise.resolve();
     void load
       .catch((error: unknown) =>
-        setNotice(
-          error instanceof Error ? error.message : "Unable to load classrooms.",
-        ),
+        setClassroomError(error instanceof Error ? error.message : "Unable to load classrooms."),
       )
       .finally(() => setLoaded(true));
-  }, [token, user?.role]);
+  }, [token, user?.role, loadAttempt]);
 
   async function createClass(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -3647,9 +3645,13 @@ function ClassroomPage({
   if (!loaded)
     return (
       <main className="classroom-page">
-        <p>Loading classrooms…</p>
+        <Skeleton label="Loading classrooms…" />
       </main>
     );
+  if (classroomError) return <main className="classroom-page teaching-page">
+    <h1>Your classrooms</h1><p role="alert">{classroomError}</p>
+    <button className="button button-secondary" onClick={() => setLoadAttempt(value => value + 1)}>Retry</button>
+  </main>;
   if (user?.role === "Teacher") {
     if (!classroomId) return <main className="classroom-page teaching-page">
       <ClassroomHeading title="Your classrooms">
@@ -3668,6 +3670,7 @@ function ClassroomPage({
               onChange={(event) => setClassName(event.target.value)}
               placeholder="Java 101 · Section A"
             />
+            {className && className.trim().length < 2 && <small>Enter at least two characters.</small>}
           </label>
           <button className="button button-primary" disabled={busy}>
             {busy ? "Creating…" : "Create classroom"} <Plus size={16} />
@@ -3683,7 +3686,7 @@ function ClassroomPage({
           />
         ))}
       </div>
-      {!teacherClasses.length && <p>Create a classroom to invite students.</p>}
+      {!teacherClasses.length && <EmptyState>Create a classroom to invite students.</EmptyState>}
     </main>;
     if (!selectedClass) return <ClassroomUnavailable />;
     const list = !action && classroomSections.some((item) => item === section);
@@ -3803,6 +3806,7 @@ function ClassroomPage({
                 onChange={(event) => setJoinCode(event.target.value.trim())}
                 placeholder="Enter your teacher’s code"
               />
+              {joinCode.length > 0 && joinCode.length < 8 && <small>Join codes have at least eight characters.</small>}
             </label>
             <button className="button button-primary" disabled={busy}>
               {busy ? "Sending…" : "Request to join"} <ArrowRight size={16} />
@@ -3815,7 +3819,7 @@ function ClassroomPage({
           ))}
         </div>
         {!studentData.memberships.length && (
-          <p>Joined classrooms appear here after your teacher approves your request.</p>
+          <EmptyState>Joined classrooms appear here after your teacher approves your request.</EmptyState>
         )}
         {studentData.requests.length > 0 && (
           <section className="panel teaching-section classroom-pending">
@@ -4286,7 +4290,8 @@ function ChallengePage({
   const requestedChallenge = searchParams.get("challenge");
   const requestedLanguage = searchParams.get("language");
   const language = requestedLanguage === "python" || requestedLanguage === "csharp" ? requestedLanguage : "java";
-  const [catalog, setCatalog] = useState<{ language: PracticeLanguage; items: Challenge[] }>();
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [catalog, setCatalog] = useState<{ language: PracticeLanguage; items: Challenge[]; error?: string }>();
   const items = catalog?.language === language ? catalog.items : [];
   const selected = items.find((item) => item.id === requestedChallenge) ?? items.at(0);
   const selectedId = selected?.id;
@@ -4306,11 +4311,44 @@ function ChallengePage({
   const [waitingMethod, setWaitingMethod] = useState("next");
   const [interactiveRunning, setInteractiveRunning] = useState(false);
   const tutor = useRef<CodingTutorHandle>(null);
-  const activeChallenge = useRef(selectedId);
+  // Each visit has its own lifetime, including a quick switch back to the same exercise.
+  const visit = useRef(0);
+  const choices = useRef<HTMLElement>(null);
+  const workspace = useRef<HTMLElement>(null);
+  const [workspaceHeight, setWorkspaceHeight] = useState<number>();
+
   useLayoutEffect(() => {
-    activeChallenge.current = selectedId;
-    return () => { activeChallenge.current = undefined; };
-  }, [selectedId]);
+    visit.current++;
+    setSessionId("");
+    setInteractiveRunning(false);
+    setWaitingForInput(false);
+    setTerminalInput("");
+    setGrading(false);
+    setMessage("");
+    setOutput("");
+    setTerminal("");
+    terminalRef.current = "";
+    return () => { visit.current++; };
+  }, [language, selectedId]);
+
+  useLayoutEffect(() => {
+    const list = choices.current;
+    const active = list?.querySelector<HTMLButtonElement>(".selected");
+    const panel = workspace.current;
+    if (!list || !active || !panel) return;
+    const measure = () => {
+      list.style.setProperty("--choice-left", active.offsetLeft + "px");
+      list.style.setProperty("--choice-top", active.offsetTop + active.offsetHeight / 2 + "px");
+      setWorkspaceHeight(panel.offsetHeight);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    observer.observe(list);
+    for (const item of list.children) observer.observe(item);
+    return () => observer.disconnect();
+  }, [language, selectedId]);
+
   function sourceFor(challenge: Challenge) {
     return drafts.current.get(challenge.id) ?? challenge.starterCode;
   }
@@ -4329,24 +4367,14 @@ function ChallengePage({
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          setNotice(error instanceof Error ? error.message : "Unable to load challenges.");
+          setCatalog({ language, items: [], error: error instanceof Error ? error.message : "Unable to load challenges." });
         }
       });
     return () => controller.abort();
-  }, [token, language, setNotice]);
-  useEffect(() => {
-    setSessionId("");
-    setInteractiveRunning(false);
-    setWaitingForInput(false);
-    setTerminalInput("");
-    setGrading(false);
-    setMessage("");
-    setOutput("");
-    setTerminal("");
-    terminalRef.current = "";
-  }, [selectedId]);
+  }, [token, language, catalogAttempt]);
   useEffect(() => {
     if (!sessionId) return;
+    const currentVisit = visit.current;
     let active = true;
     const source = runnerSource.current;
     let cursor = 0;
@@ -4370,7 +4398,7 @@ function ChallengePage({
             }>;
             finished: boolean;
           };
-          if (!active || activeChallenge.current !== selectedId) return;
+          if (!active || visit.current !== currentVisit) return;
           for (const event of data.events) {
             cursor = event.id;
             if (event.type === "output") appendTerminal(event.text ?? "");
@@ -4394,7 +4422,7 @@ function ChallengePage({
             return;
           }
         } catch (error) {
-          if (!active || activeChallenge.current !== selectedId) return;
+          if (!active || visit.current !== currentVisit) return;
           appendTerminal(`\n${error instanceof Error ? error.message : "Interactive session disconnected."}\n`);
           setInteractiveRunning(false);
           setWaitingForInput(false);
@@ -4414,6 +4442,7 @@ function ChallengePage({
   }, [sessionId]);
   async function submitForGrading() {
     if (!selected || !token) return;
+    const currentVisit = visit.current;
     const code = sourceFor(selected);
     setGrading(true);
     setMessage("");
@@ -4441,10 +4470,10 @@ function ChallengePage({
         });
         window.dispatchEvent(new Event("codeit-progress-updated"));
       }
-      if (activeChallenge.current !== selected.id) return;
+      if (visit.current !== currentVisit) return;
       if (body.completed && body.pointsAwarded && body.pointsAwarded > 0) {
         const updatedLevel = await fetchStudentLevel();
-        if (activeChallenge.current !== selected.id) return;
+        if (visit.current !== currentVisit) return;
         setMessage("All checks passed! Challenge complete.");
         setNotice("");
         onCelebrate({
@@ -4462,15 +4491,16 @@ function ChallengePage({
       }
       tutor.current?.review(code, "After grading");
     } catch {
-      if (activeChallenge.current === selected.id) {
+      if (visit.current === currentVisit) {
         setMessage("Could not reach the API. Check that the server is running.");
       }
     } finally {
-      if (activeChallenge.current === selected.id) setGrading(false);
+      if (visit.current === currentVisit) setGrading(false);
     }
   }
   async function startInteractive() {
     if (!selected || !token || interactiveRunning) return;
+    const currentVisit = visit.current;
     const code = sourceFor(selected);
     setTerminal("");
     terminalRef.current = "";
@@ -4492,14 +4522,14 @@ function ChallengePage({
       };
       if (!response.ok || !body.sessionId)
         throw new Error(body.message ?? "Could not start the interactive run.");
-      if (activeChallenge.current !== selected.id) {
+      if (visit.current !== currentVisit) {
         void apiFetch(`/challenges/interactive-sessions/${body.sessionId}`, { method: "DELETE" });
         return;
       }
       runnerSource.current = code;
       setSessionId(body.sessionId);
     } catch (error) {
-      if (activeChallenge.current !== selected.id) return;
+      if (visit.current !== currentVisit) return;
       setInteractiveRunning(false);
       setMessage(
         error instanceof Error
@@ -4509,6 +4539,7 @@ function ChallengePage({
     }
   }
   async function sendInteractiveInput(event: FormEvent) {
+    const currentVisit = visit.current;
     event.preventDefault();
     if (
       !sessionId ||
@@ -4530,21 +4561,22 @@ function ChallengePage({
       const body = (await response.json()) as { message?: string };
       if (!response.ok)
         throw new Error(body.message ?? "Could not send input.");
-      if (activeChallenge.current !== selectedId) return;
+      if (visit.current !== currentVisit) return;
       appendTerminal(`› ${value}\n`);
       setTerminalInput("");
       setWaitingForInput(false);
     } catch (error) {
-      if (activeChallenge.current !== selectedId) return;
+      if (visit.current !== currentVisit) return;
       appendTerminal(`\n${error instanceof Error ? error.message : "Could not send input."}\n`);
     }
   }
   async function stopInteractive() {
+    const currentVisit = visit.current;
     if (sessionId)
       await apiFetch(`/challenges/interactive-sessions/${sessionId}`, {
         method: "DELETE",
       });
-    if (activeChallenge.current !== selectedId) return;
+    if (visit.current !== currentVisit) return;
     setSessionId("");
     setInteractiveRunning(false);
     setWaitingForInput(false);
@@ -4580,6 +4612,8 @@ function ChallengePage({
         role="tablist"
         aria-label="Programming language"
       >
+        <span aria-hidden="true" className="language-indicator"
+          style={{ transform: `translateX(${practiceLanguages.indexOf(language) * 100}%)` }} />
         {practiceLanguages.map((item) => (
           <button
             type="button"
@@ -4596,10 +4630,13 @@ function ChallengePage({
         ))}
       </div>
       <div className="challenge-layout">
-        <aside className="challenge-list">
+        <aside ref={choices} className="challenge-list" aria-label="Challenges">
+          {selected && <i aria-hidden="true" className="choice-accent" />}
+          <Checkpoints steps={items.map(item => Boolean(item.completed))} label="challenges completed" />
           {items.map((item) => (
             <button
               key={item.id}
+              aria-pressed={selectedId === item.id}
               className={`challenge-choice ${selected?.id === item.id ? "selected" : ""}`}
               onClick={() => {
                 if (item.id !== selectedId) setSearchParams({ language, challenge: item.id }, { replace: true });
@@ -4614,13 +4651,21 @@ function ChallengePage({
               </small>
             </button>
           ))}
-          {!items.length && <p>Loading challenges…</p>}
+          {catalog?.language !== language ? <Skeleton label="Loading challenges" rows={6} /> : catalog.error ?
+            <div role="alert">{catalog.error} <button className="text-button" onClick={() => { setCatalog(undefined); setCatalogAttempt(value => value + 1); }}>Retry</button></div> :
+            !items.length && <EmptyState>No challenges available. Try another language.</EmptyState>}
         </aside>
+        {catalog?.language !== language && (
+          <div className="challenge-workspace practice-placeholder" aria-hidden="true" style={{ height: workspaceHeight }}>
+            <div className="panel"><Skeleton label="Loading exercise" rows={4} /></div>
+            <div className="panel"><Skeleton label="Loading tutor" rows={3} /></div>
+          </div>
+        )}
         {selected && (
-          <section className="challenge-workspace">
+          <section ref={workspace} key={language + selected.id} className="challenge-workspace practice-content">
             <div className="ide-panel">
               <div className="ide-bar">
-                <span>● ● ●</span>
+                <Code2 size={17} aria-hidden="true" />
                 <strong>
                   {language === "csharp"
                     ? "Your C# code · Program.cs"
@@ -4648,9 +4693,8 @@ function ChallengePage({
                   </div>
                 </div>
               </section>
-              <Suspense fallback={<p className="code-editor-loading" role="status">Loading code editor…</p>}>
+              <Suspense fallback={<div className="editor-placeholder"><Skeleton label="Loading code editor" rows={4} /></div>}>
                 <ChallengeEditor
-                  key={selected.id}
                   challengeId={selected.id}
                   language={language}
                   initialCode={sourceFor(selected)}
@@ -4725,7 +4769,7 @@ function ChallengePage({
                   onClick={() => void submitForGrading()}
                   disabled={grading || interactiveRunning}
                 >
-                  {grading ? "Checking…" : "Submit for grading"}
+                  {grading && <LoaderCircle size={16} className="grading-spinner" aria-hidden="true" />}{grading ? "Checking…" : "Submit for grading"}
                 </button>
               </div>
               {message && (
@@ -4740,7 +4784,7 @@ function ChallengePage({
                 </div>
               )}
             </div>
-            <CodingTutor key={selected.id} challengeId={selected.id} token={token} readSource={() => sourceFor(selected)} ref={tutor} />
+            <CodingTutor challengeId={selected.id} token={token} readSource={() => sourceFor(selected)} ref={tutor} />
           </section>
         )}
       </div>
