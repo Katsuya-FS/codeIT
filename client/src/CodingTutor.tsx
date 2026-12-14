@@ -4,10 +4,10 @@ import { ConversationComposer, ConversationThread, type ConversationMessage } fr
 
 type Assessment = { status: "passed" | "failed" | "unavailable"; passed: number; total: number };
 type Criterion = "correctness" | "readability" | "maintainability" | "efficiency" | "robustness";
-type CriterionResult = { criterion: Criterion; score: number | null; evidence: string; improvement: string; line?: number };
+type CriterionResult = { criterion: Criterion; points: number | null; weight: number; score: number | null; evidence: string; improvement: string; line?: number };
 type ReviewOrigin = "Manual review" | "After run" | "After grading" | "Question";
 type ReviewRequest = { source: string; origin: ReviewOrigin; question?: string };
-type TutorReply = { answer?: string; assessment?: Assessment | null; rubric?: CriterionResult[]; message?: string };
+type TutorReply = { total?: number | null; answer?: string; assessment?: Assessment | null; rubric?: CriterionResult[]; message?: string };
 
 export type CodingTutorHandle = { review: (source: string, origin: "After run" | "After grading") => void };
 
@@ -19,7 +19,8 @@ const criterionNames: Record<Criterion, string> = {
   robustness: "Robustness",
 };
 
-function TutorReview({ rubric, assessment, task }: {
+function TutorReview({ rubric, assessment, task, total }: {
+  total?: number | null;
   rubric: CriterionResult[];
   assessment?: Assessment | null;
   task: ReviewRequest;
@@ -33,13 +34,17 @@ function TutorReview({ rubric, assessment, task }: {
           {status === "passed" ? "All checks passed" : status === "failed" ? "Some checks did not pass" : "Correctness not verified"}
         </strong>}
       </div>
+      <div className="advisory-score"><span>Advisory assessment</span>
+        <strong>{total == null ? "Pending" : total + " / 100"}</strong>
+      </div>
       <ul className="tutor-rubric" aria-label="Code quality rubric">
         {rubric.map(item => (
           <li key={item.criterion}>
             <div className="tutor-criterion">
               <strong>{criterionNames[item.criterion]}</strong>
-              <span>{item.score === null ? "Not verified" : `${item.score}/5`}</span>
+              <span>{item.points == null ? "Pending" : `${item.points} / ${item.weight}`}</span>
             </div>
+            {item.points != null && <progress value={item.points} max={item.weight} aria-label={criterionNames[item.criterion]}/>}
             <div className="tutor-evidence">
               {item.line && <span>Line {item.line} </span>}
               {item.evidence}
@@ -106,14 +111,14 @@ export default function CodingTutor({ challengeId, token, readSource, ref }: {
       }
       const reply: ConversationMessage = {
         id: ++nextId.current, speaker: "assistant", text: payload.answer,
-        detail: payload.rubric.length ? <TutorReview rubric={payload.rubric} assessment={payload.assessment} task={task} /> : undefined,
+        detail: payload.rubric.length ? <TutorReview total={payload.total} rubric={payload.rubric} assessment={payload.assessment} task={task} /> : undefined,
       };
       setMessages(current => [...current, reply]);
     } catch (error) {
       if (request.signal.aborted) return;
       const failure: ConversationMessage = {
         id: ++nextId.current, speaker: "assistant", failed: true,
-        text: error instanceof Error ? error.message : "Coding Tutor is temporarily unavailable.",
+        text: "Quality assessment pending. " + (error instanceof Error ? error.message : "Coding Tutor is temporarily unavailable."),
       };
       setRetry({ id: failure.id, task });
       setMessages(current => [...current, failure]);
@@ -135,11 +140,11 @@ export default function CodingTutor({ challengeId, token, readSource, ref }: {
   }));
 
   return (
-    <aside className="conversation-panel tutor-conversation" aria-labelledby={titleId}>
+    <aside tabIndex={-1} className="conversation-panel tutor-conversation" aria-labelledby={titleId}>
       <header className="conversation-header">
         <div>
           <h2 id={titleId}>Coding Tutor</h2>
-          <p>Code quality reviews and hints for this challenge.</p>
+          <p>Reviews use Gemini and include your code. Only automated tests determine completion.</p>
         </div>
       </header>
       <ConversationThread title="Coding Tutor" messages={messages}

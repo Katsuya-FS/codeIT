@@ -1,3 +1,4 @@
+import { challenges as curriculum } from './fundamentals-v1/challenges';
 import { route } from '../http/route';
 import { BadRequestException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '../http/errors';
 import type { ServerEnvironment } from '../config/environment';
@@ -48,8 +49,9 @@ export class ChallengesController {
           body: JSON.stringify({ language: challenge.language, code: body.code, customInput: String(details.sampleInput ?? ''), cases }),
           signal: AbortSignal.timeout(12_000),
         });
-        const result = await response.json() as { checks?: unknown[]; error?: unknown };
+        const result = await response.json() as { checks?: unknown[]; error?: unknown; sampleError?: string };
         if (response.ok && !result.error && Array.isArray(result.checks) && result.checks.length === cases.length && result.checks.every(check => typeof check === 'boolean')) {
+          executionFailed = Boolean(result.sampleError);
           const passed = result.checks.filter(Boolean).length;
           assessment = { status: passed === cases.length ? 'passed' : 'failed', passed, total: cases.length };
         } else if (response.ok && typeof result.error === 'string' && result.error) {
@@ -68,6 +70,7 @@ export class ChallengesController {
     if (typeof body.code !== 'string' || body.code.length > 50_000) throw new BadRequestException('Provide source code under 50,000 characters.');
     if (typeof body.input !== 'string' || body.input.length > 10_000) throw new BadRequestException('Provide standard input under 10,000 characters.');
     const { url, token } = this.runnerConfig();
+    const [sample] = await this.db.query("SELECT sample_input AS input, sample_output AS expected FROM CodingChallenges WHERE id = ?", [id]);
     try {
       const response = await fetch(`${url}/run`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
@@ -75,7 +78,10 @@ export class ChallengesController {
       });
       const result = await response.json() as { output?: string; error?: string };
       if (!response.ok || result.error) return { status: 'error', message: result.error ?? 'The interpreter rejected the request.', output: '' };
-      return { status: 'ran', output: result.output ?? '' };
+      const output = result.output ?? '';
+      const normalize = (value: string) => value.replace(/\r\n/g, '\n').trimEnd();
+      return { status: 'ran', output, sample: sample && body.input === sample.input
+        ? { ...sample, actual: output, passed: normalize(output) === normalize(sample.expected) } : undefined };
     } catch {
       throw new ServiceUnavailableException('The local code interpreter could not be reached. Restart the app with npm run dev.');
     }
@@ -135,50 +141,62 @@ export class ChallengesController {
       FROM CodingChallenges challenge
       LEFT JOIN StudentChallengeCompletions completion ON completion.challenge_id = challenge.id AND completion.student_user_id = ?
       WHERE challenge.status = ? AND (? = 'all' OR challenge.language = ?) ORDER BY challenge.language, challenge.sequence`, [user.id, 'published', language, language]);
-    return challenges.map((challenge: { completed: number | string | boolean }) => ({
+    return challenges.map((challenge: { id: string; completed: number | string | boolean }) => ({
       ...challenge,
+      details: curriculum.find(task => task.id === challenge.id)?.details,
       completed: Number(challenge.completed) === 1,
     }));
   }
   async submit(user: UserAccount, id: string, body: { code?: string; input?: string }) {
-    const [profile] = await this.db.query('SELECT user_id FROM StudentProfiles WHERE user_id = ? LIMIT 1', [user.id]);
-    if (!profile) throw new ForbiddenException('A learner profile is required.');
-    const [challenge] = await this.db.query('SELECT id, language FROM CodingChallenges WHERE id = ? AND status = ?', [id, 'published']);
-    if (!challenge) throw new NotFoundException('Challenge not found.');
+    const challenge = await this.ensureRunnable(user, id);
     if (typeof body.code !== 'string' || body.code.length > 50_000) throw new BadRequestException('Provide source code under 50,000 characters.');
     if (typeof body.input !== 'string' || body.input.length > 10_000) throw new BadRequestException('Provide standard input under 10,000 characters.');
-    const runnerUrl = this.config.JAVA_RUNNER_URL; const runnerToken = this.config.JAVA_RUNNER_TOKEN;
-    if (!runnerUrl || !runnerToken) throw new ServiceUnavailableException('The local code interpreter is not configured.');
-    const cases = await this.db.query('SELECT input_data AS input, expected_output AS expected FROM ChallengeTestCases WHERE challenge_id = ? ORDER BY is_sample DESC', [id]);
+    const { url, token } = this.runnerConfig();
+    const cases = await this.db.query<{ input: string; expected: string; sample: number }[]>(
+      'SELECT input_data AS input, expected_output AS expected, is_sample AS sample FROM ChallengeTestCases WHERE challenge_id = ? ORDER BY is_sample DESC, id', [id]);
+    const sample = cases.find(test => test.sample);
+    if (!sample) throw new ServiceUnavailableException('No grading example is available yet.');
+    let result: { output?: string; checks?: boolean[]; error?: string; sampleError?: string };
     try {
-      const response = await fetch(`${runnerUrl.replace(/\/$/, '')}/evaluate`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${runnerToken}` },
-        body: JSON.stringify({ language: challenge.language, code: body.code, customInput: body.input, cases }), signal: AbortSignal.timeout(12_000),
+      const response = await fetch(url + '/evaluate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ language: challenge.language, code: body.code, customInput: sample.input, cases }), signal: AbortSignal.timeout(12_000),
       });
-      if (!response.ok) throw new Error('The interpreter rejected the request.');
-      const result = await response.json() as { output?: string; checks?: boolean[]; error?: string };
-      if (result.error) return { status: 'error', message: result.error, output: '', passed: 0, total: cases.length };
-      const passed = result.checks?.filter(Boolean).length ?? 0; const total = cases.length;
-      const completed = total > 0 && result.checks?.length === total && passed === total;
-      if (completed) {
-        const award = await this.db.transaction(async (manager) => {
-          await manager.query(
-            'INSERT IGNORE INTO `StudentChallengeCompletions` (`id`,`student_user_id`,`challenge_id`) VALUES (?,?,?)',
-            [randomUUID(), user.id, id],
-          );
-          const pointsInsert = await manager.query(
-            'INSERT IGNORE INTO `PointLedgerEntries` (`id`,`student_user_id`,`source_type`,`source_id`,`points_delta`) VALUES (?,?,?,?,5)',
-            [randomUUID(), user.id, 'challenge', id],
-          ) as { affectedRows?: number };
-          if (pointsInsert.affectedRows) await recordEarnedLevels(manager, user.id);
-          return Number(pointsInsert.affectedRows ?? 0) === 1 ? 5 : 0;
-        });
-        return { status: 'passed', completed: true, pointsAwarded: award, message: award ? 'All checks passed. You earned 5 points!' : 'All checks passed. This challenge was already completed.', output: result.output ?? '', passed, total };
-      }
-      return { status: 'failed', completed: false, pointsAwarded: 0, message: `${passed} of ${total} checks passed.`, output: result.output ?? '', passed, total };
+      if (!response.ok) throw Error();
+      result = await response.json();
     } catch {
-      throw new ServiceUnavailableException('The local code interpreter could not be reached. Restart the app with npm run dev.');
+      throw new ServiceUnavailableException('The learning interpreter is unavailable. Please try again.');
     }
+    const total = cases.length;
+    const checks = result.error ? cases.map(() => false) : result.checks;
+    if (!Array.isArray(checks) || checks.length !== total || !checks.every(check => typeof check === 'boolean'))
+      throw new ServiceUnavailableException('The interpreter returned an incomplete result. Please retry.');
+    const passed = checks.filter(Boolean).length;
+    const report = {
+      passed, total, output: result.output ?? '', correctness: Number((100 * passed / total).toFixed(2)),
+      sample: { input: sample.input, expected: sample.expected, actual: result.output ?? '', passed: checks[cases.indexOf(sample)] },
+      hidden: { passed: cases.filter((item,i) => !item.sample && checks[i]).length, total: cases.filter(item => !item.sample).length },
+    };
+    const error = result.error || result.sampleError;
+    if (error) return { ...report, status: 'error', message: error, completed: false, pointsAwarded: 0 };
+    const completed = passed === total;
+    if (completed) {
+      const award = await this.db.transaction(async (manager) => {
+        await manager.query(
+          'INSERT IGNORE INTO `StudentChallengeCompletions` (`id`,`student_user_id`,`challenge_id`) VALUES (?,?,?)',
+          [randomUUID(), user.id, id],
+        );
+        const pointsInsert = await manager.query(
+          'INSERT IGNORE INTO `PointLedgerEntries` (`id`,`student_user_id`,`source_type`,`source_id`,`points_delta`) VALUES (?,?,?,?,5)',
+          [randomUUID(), user.id, 'challenge', id],
+        ) as { affectedRows?: number };
+        if (pointsInsert.affectedRows) await recordEarnedLevels(manager, user.id);
+        return Number(pointsInsert.affectedRows ?? 0) === 1 ? 5 : 0;
+      });
+      return { ...report, status: 'passed', completed: true, pointsAwarded: award,
+        message: award ? 'All checks passed. You earned 5 points!' : 'All checks passed. This challenge was already completed.' };
+    }
+    return { ...report, status: 'failed', completed: false, pointsAwarded: 0, message: `${passed} of ${total} checks passed.` };
   }
 }
 

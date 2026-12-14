@@ -7,6 +7,8 @@ import PublicLayout from "./layouts/PublicLayout";
 import { home } from "./layouts/navigation";
 import { AttentionList } from "./dashboard/Widgets";
 import { refreshDashboard, useDashboard, type ProfileData } from "./dashboard/useDashboard";
+import { LessonGuide, type Guide } from "./learning/LessonGuide";
+import { Assessment, type Grade, type Comparison } from "./learning/Assessment";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 
 import { LandingPage, TrackPage, safeTrackReturn } from "./Landing";
@@ -542,6 +544,7 @@ function AuthPage({
 }
 
 type LessonDetail = {
+  guide?: Guide;
   id: string;
   title: string;
   module: { title: string };
@@ -2492,12 +2495,13 @@ function LessonPage({
         ← {track ? "Back to " + track.name + " path" : "Back to learning"}
       </Link>
       <header className="reader-heading"><p className="eyebrow">{lesson.module.title}{track && position >= 0 && ` · Lesson ${position + 1} of ${path.total}`}</p>
-      <h1>{lesson.title}</h1>
+      <h1>{lesson.guide?.title ?? lesson.title}</h1>
       {complete && <strong className="reader-complete"><Check size={16}/> Completed</strong>}
       {track && completed && path.total > 0 && <PathMeter name={track.name} count={path.count} total={path.total}/>}
       </header>
       <LearningFeedback state={state} student={student}/>
-      <article className="lesson-body">{lesson.version.content}</article>
+      {lesson.guide ? <LessonGuide key={lesson.version.id} unit={lesson.guide} /> :
+        <article className="lesson-body">{lesson.version.content}</article>}
       {lesson.attachment && (
         <section className="lesson-pdf-section">
           <div className="panel-heading">
@@ -2564,6 +2568,7 @@ type Challenge = ChallengeProgress & {
   statement: string;
   difficulty: string;
   starterCode: string;
+  details?: { objective: string; constraints: string; rules: string; practice: string; instructions: string };
   sampleInput: string;
   sampleOutput: string;
 };
@@ -2586,12 +2591,20 @@ function ChallengePage({
   const selected = items.find((item) => item.id === requestedChallenge) ?? items.at(0);
   const selectedId = selected?.id;
   const drafts = useRef(new Map<string, string>());
-  const saveDraft = useCallback((id: string, code: string) => {
-    drafts.current.set(id, code);
-  }, []);
+
   const [grading, setGrading] = useState(false);
   const [message, setMessage] = useState("");
-  const [output, setOutput] = useState("");
+  const [assessment, setAssessment] = useState<{ sample: Comparison; grade?: Grade; source: string }>();
+  const [editedSinceTest, setEditedSinceTest] = useState(false);
+  const testedSource = useRef<string | undefined>(undefined);
+  const saveDraft = useCallback((id: string, code: string) => {
+    drafts.current.set(id, code);
+    setEditedSinceTest(testedSource.current !== undefined && testedSource.current !== code);
+  }, []);
+  const [runningSample, setRunningSample] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [editorKey, setEditorKey] = useState(0);
+  const [consoleView, setConsoleView] = useState<"terminal" | "results">("terminal");
   const [sessionId, setSessionId] = useState("");
   const runnerSource = useRef("");
   const [terminal, setTerminal] = useState("");
@@ -2615,7 +2628,12 @@ function ChallengePage({
     setTerminalInput("");
     setGrading(false);
     setMessage("");
-    setOutput("");
+    setAssessment(undefined);
+    setRunningSample(false);
+    setResetting(false);
+    testedSource.current = undefined;
+    setEditedSinceTest(false);
+    setConsoleView("terminal");
     setTerminal("");
     terminalRef.current = "";
     return () => { visit.current++; };
@@ -2632,6 +2650,8 @@ function ChallengePage({
       setWorkspaceHeight(panel.offsetHeight);
     };
     measure();
+    if (active.offsetTop < list.scrollTop || active.offsetTop + active.offsetHeight > list.scrollTop + list.clientHeight)
+      list.scrollTop = active.offsetTop - (list.clientHeight - active.offsetHeight) / 2;
     const observer = new ResizeObserver(measure);
     observer.observe(panel);
     observer.observe(list);
@@ -2730,12 +2750,49 @@ function ChallengePage({
       });
     };
   }, [sessionId]);
+  function resetTerminal(source?: string) {
+    testedSource.current = source;
+    setEditedSinceTest(false);
+    setMessage("");
+    setAssessment(undefined);
+    setConsoleView("terminal");
+    setTerminal("");
+    terminalRef.current = "";
+  }
+  async function runSample() {
+    if (!selected || interactiveRunning || grading || runningSample) return;
+    const currentVisit = visit.current;
+    const code = sourceFor(selected);
+    resetTerminal(code);
+    setRunningSample(true);
+    try {
+      const response = await apiFetch(`/challenges/${selected.id}/run`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, input: selected.sampleInput }),
+      });
+      const result = await response.json();
+      if (visit.current !== currentVisit) return;
+      if (!response.ok || result.status === "error") {
+        setMessage(result.message || "Could not run the sample.");
+        if (response.ok) tutor.current?.review(code, "After run");
+        return;
+      }
+      appendTerminal(result.output || "(no output)");
+      if (result.sample) {
+        setAssessment({ sample: result.sample, source: code });
+        setConsoleView("results");
+      }
+      tutor.current?.review(code, "After run");
+    } catch {
+      if (visit.current === currentVisit) setMessage("Could not run the sample. Try again.");
+    } finally { if (visit.current === currentVisit) setRunningSample(false); }
+  }
   async function submitForGrading() {
     if (!selected || !token) return;
     const currentVisit = visit.current;
     const code = sourceFor(selected);
     setGrading(true);
-    setMessage("");
+    resetTerminal(code);
     try {
       const previousLevel = await fetchStudentLevel();
       const response = await apiFetch(
@@ -2746,13 +2803,11 @@ function ChallengePage({
           body: JSON.stringify({ code, input: selected.sampleInput }),
         },
       );
-      const body = (await response.json()) as {
-        status: string;
-        message?: string;
-        output?: string;
-        completed?: boolean;
-        pointsAwarded?: number;
-      };
+      const body = (await response.json()) as Grade;
+      if (!response.ok) {
+        if (visit.current === currentVisit) setMessage(body.message || "Grading is unavailable. Try again.");
+        return;
+      }
       if (body.completed) {
         setCatalog((current) => current && {
           ...current,
@@ -2775,9 +2830,10 @@ function ChallengePage({
       } else {
         setMessage(body.message ?? "Unable to grade this submission.");
       }
-      if (body.output !== undefined) {
-        setOutput(body.output);
-        appendTerminal(body.output);
+      if (body.output) appendTerminal(body.output);
+      if (body.sample) {
+        setAssessment({ sample: body.sample, grade: body, source: code });
+        setConsoleView("results");
       }
       tutor.current?.review(code, "After grading");
     } catch {
@@ -2792,10 +2848,8 @@ function ChallengePage({
     if (!selected || !token || interactiveRunning) return;
     const currentVisit = visit.current;
     const code = sourceFor(selected);
-    setTerminal("");
-    terminalRef.current = "";
+    resetTerminal();
     setWaitingForInput(false);
-    setMessage("");
     setInteractiveRunning(true);
     try {
       const response = await apiFetch(
@@ -2969,9 +3023,14 @@ function ChallengePage({
                 className="ide-problem"
                 aria-label="Read-only problem statement"
               >
-                <p className="eyebrow">PROBLEM · READ ONLY</p>
+                <p className="eyebrow">Challenge {String(selected.sequence).padStart(2,"0")} · {selected.difficulty}</p>
                 <h2>{selected.title}</h2>
-                <p>{selected.statement}</p>
+                {selected.details ? <>
+                  <p>{selected.details.objective} {selected.details.rules}</p>
+                  <details className="exercise-notes"><summary>Input &amp; coding standards</summary>
+                    <p>{selected.details.constraints}</p><p>{selected.details.practice}</p>
+                  </details>
+                </> : <p>{selected.statement}</p>}
                 <div className="ide-problem-examples">
                   <div>
                     <strong>Example input</strong>
@@ -2985,6 +3044,7 @@ function ChallengePage({
               </section>
               <Suspense fallback={<div className="editor-placeholder"><Skeleton label="Loading code editor" rows={4} /></div>}>
                 <ChallengeEditor
+                  key={editorKey}
                   challengeId={selected.id}
                   language={language}
                   initialCode={sourceFor(selected)}
@@ -2992,6 +3052,21 @@ function ChallengePage({
                 />
               </Suspense>
               <div className="terminal-panel">
+                <div className="console-views" role="group" aria-label="Console view">
+                  <button aria-pressed={consoleView === "terminal"} onClick={() => setConsoleView("terminal")}>Terminal</button>
+                  <button aria-pressed={consoleView === "results"} disabled={!assessment}
+                    onClick={() => setConsoleView("results")}>Test results</button>
+                  <button onClick={() => workspace.current?.querySelector<HTMLElement>(".tutor-conversation")?.focus()}>Code review</button>
+                </div>
+                {consoleView === "results" && assessment ? <>
+                  {editedSinceTest && <p className="previous-results" role="status">Your code has changed. Run it again to update these results.</p>}
+                  <Assessment sample={assessment.sample} grade={assessment.grade}/>
+                  <details className="reviewed-snapshot"><summary>View tested code</summary><pre>{assessment.source}</pre></details>
+                </> : <>
+                <details className="terminal-instructions" open={!interactiveRunning && !terminal}>
+                  <summary>Challenge instructions</summary>
+                  <pre>{selected.details?.instructions ?? selected.statement}</pre>
+                </details>
                 <div className="terminal-output" aria-live="polite">
                   {terminal ||
                     "Start the program. When it requests input, a prompt will appear here."}
@@ -3023,14 +3098,17 @@ function ChallengePage({
                     </button>
                   </form>
                 )}
+                </>}
                 <div className="terminal-actions">
                   <span>
                     {interactiveRunning
                       ? waitingForInput
                         ? "Program is waiting for input."
                         : "Program is running…"
-                      : "Input is sent when the program requests it."}
+                      : "Interactive mode prompts for your input."}
                   </span>
+                  {!interactiveRunning && <button className="button button-secondary" disabled={grading || runningSample}
+                    onClick={() => void runSample()}>{runningSample ? "Running…" : "Run sample"}</button>}
                   {interactiveRunning ? (
                     <button
                       className="button button-secondary"
@@ -3042,22 +3120,21 @@ function ChallengePage({
                     <button
                       className="button button-primary"
                       onClick={() => void startInteractive()}
-                      disabled={grading}
+                      disabled={grading || runningSample}
                     >
-                      <Play size={14} /> Start interactive run
+                      <Play size={14} /> Interactive run
                     </button>
                   )}
                 </div>
               </div>
               <div className="ide-actions">
-                <span>
-                  Submit runs hidden tests. Only a passing submission earns
-                  points.
-                </span>
+                <button className="reset-editor" onClick={() => setResetting(true)}
+                  disabled={grading || interactiveRunning || runningSample}>Reset code</button>
+                <span>Pass every test to earn 5 EXP once.</span>
                 <button
                   className="button button-primary"
                   onClick={() => void submitForGrading()}
-                  disabled={grading || interactiveRunning}
+                  disabled={grading || interactiveRunning || runningSample}
                 >
                   {grading && <LoaderCircle size={16} className="grading-spinner" aria-hidden="true" />}{grading ? "Checking…" : "Submit for grading"}
                 </button>
@@ -3067,12 +3144,12 @@ function ChallengePage({
                   {message}
                 </p>
               )}
-              {output !== "" && (
-                <div className="run-output">
-                  <strong>Program output</strong>
-                  <pre>{output}</pre>
-                </div>
-              )}
+              {resetting && <ConfirmDialog title="Reset code?" detail="This replaces your current edits with the starter code for this challenge."
+                action="reset" close={() => setResetting(false)} confirm={async () => {
+                  drafts.current.delete(selected.id);
+                  setEditorKey(value => value + 1);
+                  resetTerminal();
+                }} />}
             </div>
             <CodingTutor challengeId={selected.id} token={token} readSource={() => sourceFor(selected)} ref={tutor} />
           </section>

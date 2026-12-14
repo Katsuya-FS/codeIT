@@ -1,3 +1,4 @@
+import { lessons as fundamentals } from './fundamentals-v1/lessons';
 import { publishedLessonCount, studentSummary } from './student-summary';
 import { courseModuleLanguage } from './course-language';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/errors';
@@ -46,6 +47,10 @@ export class LearningService {
     if (!lesson) throw new NotFoundException('Lesson not found.');
     const version = this.latestPublished(lesson.versions, true);
     if (!version) throw new NotFoundException('Lesson not found.');
+    const unit = fundamentals.find(item => item.versionId === version.id && item.id === lessonId);
+    const exercises = unit ? await this.dataSource.query(
+      "SELECT id,title,language,difficulty,sequence FROM CodingChallenges WHERE status='published' AND id IN (?) ORDER BY sequence",
+      [unit.exercises]) : [];
     const [attachment] = await this.dataSource.query(`SELECT original_file_name AS fileName FROM \`TeacherLessonSubmissions\`
       WHERE published_lesson_id = ? AND status = 'approved' LIMIT 1`, [lesson.id]);
     const [nextLesson] = await this.dataSource.query(`SELECT next_lesson.id, next_lesson.title FROM \`Lessons\` next_lesson
@@ -56,6 +61,7 @@ export class LearningService {
       ORDER BY next_module.sequence ASC, next_lesson.sequence ASC LIMIT 1`, [lesson.module.sequence, lesson.module.sequence, lesson.sequence]);
     return {
       id: lesson.id, title: lesson.title, module: { id: lesson.module.id, title: lesson.module.title }, version,
+      guide: unit ? { ...unit.details, sequence: unit.sequence, language: unit.language, exercises } : undefined,
       attachment: attachment ? { fileName: attachment.fileName, url: `/lessons/${lesson.id}/file` } : null,
       nextLesson: nextLesson ? { id: nextLesson.id, title: nextLesson.title } : null,
     };

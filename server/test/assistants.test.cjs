@@ -131,6 +131,8 @@ test('Coding Tutor uses runner aggregates for correctness and reviews the suppli
     assert.equal(reply.assessment.status, active.status);
     assert.equal(reply.assessment.passed, active.passed);
     assert.equal(reply.rubric[0].score, active.score);
+    assert.equal(reply.total, active.status === 'unavailable' ? null : 40 + active.passed * 25);
+    assert.deepEqual(reply.rubric.map(row => row.weight), [50, 15, 15, 10, 10]);
     assert.equal(reply.rubric[1].line, 2);
     assert.equal(reply.rubric[2].line, undefined);
     assert.equal(reply.rubric.length, 5);

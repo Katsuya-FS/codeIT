@@ -66,6 +66,7 @@ const codeColors = HighlightStyle.define([
 ]);
 
 const editorExtensions = [
+  EditorView.lineWrapping,
   EditorState.tabSize.of(4),
   indentUnit.of("    "),
   indentOnInput(),
@@ -143,6 +144,15 @@ export default function ChallengeEditor({ challengeId, language, initialCode, on
     };
   }, [initialState]);
 
+  function jumpToTask() {
+    const editor = view.current;
+    if (!editor) return;
+    const doc = editor.state.doc;
+    const marker = doc.toString().indexOf("TODO:");
+    const line = marker < 0 ? doc.line(doc.lines) : doc.lineAt(marker);
+    editor.dispatch({ selection: { anchor: line.to }, effects: EditorView.scrollIntoView(line.to, { y: "center" }) });
+    editor.focus();
+  }
   function runCommand(command: (editor: EditorView) => boolean) {
     const editor = view.current;
     if (!editor) return;
@@ -153,6 +163,7 @@ export default function ChallengeEditor({ challengeId, language, initialCode, on
   return (
     <div className={expanded ? "challenge-code-editor expanded" : "challenge-code-editor"}>
       <div className="code-editor-toolbar" role="group" aria-label="Editor controls">
+        <button type="button" onClick={jumpToTask}>Go to task</button>
         <button type="button" onClick={() => runCommand(indentMore)}>Indent</button>
         <button type="button" onClick={() => runCommand(indentLess)}>Outdent</button>
         <button type="button" onClick={() => runCommand(openSearchPanel)}>Find</button>

@@ -1,122 +1,134 @@
-import { createInteractiveProgram as createJavaInteractiveProgram, evaluateJavaSubmission, interpretJavaSubset } from './java-subset.mjs';
+import { createInteractiveProgram as interactive, evaluateJavaSubmission, interpretJavaSubset } from './java-subset.mjs';
+
+// Translate only the supported classroom syntax. Keep literals out of all
+// substitutions, including comment stripping and language-specific operators.
+function protectedText(source, python, convert) {
+  const pattern = python
+    ? /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[^\n]*/g
+    : /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
+  if (source.includes('\u0001')) throw Error('Unexpected control character.');
+  const strings = [];
+  const masked = source.replace(pattern, token => {
+    if (token.startsWith('#') || token.startsWith('/')) return ' ';
+    strings.push(token);
+    return '\u0001' + (strings.length - 1) + '\u0001';
+  });
+  return convert(masked).replace(/\u0001(\d+)\u0001/g, (_, i) => strings[i]);
+}
 
 function pythonToJava(source) {
-  if (typeof source !== 'string' || source.length > 50_000) throw new Error('Source code must be under 50,000 characters.');
-  const lines = source.split(/\r?\n/).map((raw, line) => {
-    if (raw.includes('\t')) throw new Error(`Python line ${line + 1}: use spaces for indentation.`);
-    const text = raw.trim();
-    if (!text || text.startsWith('#')) return null;
-    return { indent: raw.length - raw.trimStart().length, text, line: line + 1 };
-  }).filter(Boolean);
-  const names = new Set();
-  let cursor = 0;
-  const nextMeaningful = (from) => { let index = from; while (index < lines.length && !lines[index]) index++; return index; };
-  const expression = (value, line) => {
-    let result = value.trim().replace(/\b([A-Za-z_]\w*)\s*\[\s*:\s*:\s*-1\s*\]/g, 'new StringBuilder($1).reverse().toString()').replace(/\bTrue\b/g, 'true').replace(/\bFalse\b/g, 'false').replace(/\band\b/g, '&&').replace(/\bor\b/g, '||').replace(/\bnot\b/g, '!');
-    if (!result || /\b(?:import|exec|eval|open|__import__)\b|\b(?:lambda|class|def|try|with|yield)\b/.test(result)) throw new Error(`Python line ${line}: this expression is outside the supported learning subset.`);
-    return result;
+  const methods = [], main = [], blocks = [];
+  let output = main;
+  let names = new Set();
+  const expr = value => value
+    .replace(/\b(\w+)\s*\[\s*:\s*:\s*-1\s*\]/g, 'new StringBuilder($1).reverse().toString()')
+    .replace(/\bfloat\s*\(\s*input\(\s*\)\s*\)/g, '__input.nextDouble()')
+    .replace(/\bint\s*\(\s*input\(\s*\)\s*\)/g, '__input.nextInt()')
+    .replace(/\binput\(\s*\)/g, '__input.nextLine()')
+    .replace(/\bTrue\b/g, 'true').replace(/\bFalse\b/g, 'false')
+    .replace(/\band\b/g, '&&').replace(/\bor\b/g, '||').replace(/\bnot\b/g, '!')
+    .replace(/(\x01\d+\x01|\d+)\s*(<=|<|>=|>)\s*(\w+)\s*(<=|<|>=|>)\s*(\x01\d+\x01|\d+)/g, '($1 $2 $3 && $3 $4 $5)')
+    .replace(/\/\//g, '~');
+  const closeBlock = () => {
+    const block = blocks.pop();
+    output.push('}');
+    if (block.method) { output = main; names = block.outer; }
   };
-  const simple = (text, line) => {
-    const print = text.match(/^print\((.*)\)$/);
-    if (print) return `System.out.println(${expression(print[1], line)});`;
-    const input = text.match(/^([A-Za-z_]\w*)\s*=\s*(int|float)?\s*\(\s*input\(\s*\)\s*\)$/);
-    if (input) {
-      const [, name, kind] = input; const type = kind === 'float' ? 'double' : kind ? 'int' : 'String';
-      const value = kind === 'float' ? '__input.nextInt()' : kind ? '__input.nextInt()' : '__input.nextLine()';
-      if (names.has(name)) return `${name} = ${value};`;
-      names.add(name); return `${type} ${name} = ${value};`;
+  let lastIndent = 0, pending = false;
+  for (const [i, raw] of source.split(/\r?\n/).entries()) {
+    const line = raw.trim();
+    if (!line) continue;
+    const fail = message => { throw Error('Python line ' + (i + 1) + ': ' + message); };
+    if (raw.includes('\t')) fail('use spaces for indentation.');
+    const indent = raw.length - raw.trimStart().length;
+    if (pending) {
+      if (indent <= lastIndent) fail('expected an indented block.');
+      blocks.at(-1).indent = indent;
+    } else {
+      while (blocks.length && indent < blocks.at(-1).indent) closeBlock();
+      if (indent !== (blocks.at(-1)?.indent ?? 0)) fail('unexpected indentation.');
     }
-    const assign = text.match(/^([A-Za-z_]\w*)\s*(\+=|-=|\*=|=)\s*(.+)$/);
-    if (assign) {
-      const [, name, op, raw] = assign; const value = expression(raw, line);
-      if (names.has(name) || op !== '=') return `${name} ${op} ${value};`;
-      names.add(name);
-      const type = /^"/.test(value) ? 'String' : /^(?:true|false)$/.test(value) ? 'boolean' : value.includes('.') && /^\d/.test(value) ? 'double' : 'int';
-      return `${type} ${name} = ${value};`;
+    if (blocks.length > 64) fail('too many nested blocks.');
+    lastIndent = indent;
+    pending = line.endsWith(':');
+    const method = line.match(/^def\s+(\w+)\(([^()]*)\):$/);
+    if (method) {
+      if (indent) fail('define helpers at the top level.');
+      const args = method[2].trim() ? method[2].split(',').map(s => s.trim()) : [];
+      if (args.some(name => !/^[a-zA-Z_]\w*$/.test(name))) fail('use simple parameter names.');
+      blocks.push({ method: true, outer: names });
+      names = new Set(args);
+      output = methods;
+      output.push('static var ' + method[1] + '(' + args.map(name => 'var ' + name).join(',') + ') {');
+      continue;
     }
-    if (/^pass$/.test(text)) return ';';
-    throw new Error(`Python line ${line}: unsupported statement.`);
-  };
-  const block = (indent) => {
-    const output = [];
-    while (cursor < lines.length) {
-      const index = nextMeaningful(cursor);
-      if (index >= lines.length) { cursor = index; break; }
-      const item = lines[index];
-      if (item.indent < indent) { cursor = index; break; }
-      if (item.indent > indent) throw new Error(`Python line ${item.line}: unexpected indentation.`);
-      cursor = index + 1;
-      const compound = item.text.match(/^(if|while)\s+(.+):$/);
-      const loop = item.text.match(/^for\s+([A-Za-z_]\w*)\s+in\s+range\((.*)\):$/);
-      if (compound || loop) {
-        const bodyStart = nextMeaningful(cursor);
-        if (bodyStart >= lines.length || lines[bodyStart].indent <= item.indent) throw new Error(`Python line ${item.line}: expected an indented block.`);
-        const childIndent = lines[bodyStart].indent;
-        let head;
-        if (compound) head = `${compound[1] === 'if' ? 'if' : 'while'} (${expression(compound[2], item.line)})`;
-        else {
-          const parts = loop[2].split(',').map((part) => part.trim());
-          if (parts.length < 1 || parts.length > 2 || parts.some((part) => !part)) throw new Error(`Python line ${item.line}: range() supports one or two arguments.`);
-          const start = parts.length === 1 ? '0' : expression(parts[0], item.line);
-          const stop = expression(parts.at(-1), item.line); const variable = loop[1];
-          names.add(variable); head = `for (int ${variable} = ${start}; ${variable} < ${stop}; ${variable}++)`;
-        }
-        output.push(`${head} {`, ...block(childIndent), '}');
-        if (compound?.[1] === 'if') {
-          const elseIndex = nextMeaningful(cursor);
-          if (elseIndex < lines.length && lines[elseIndex].indent === item.indent && lines[elseIndex].text === 'else:') {
-            cursor = elseIndex + 1; const elseStart = nextMeaningful(cursor);
-            if (elseStart >= lines.length || lines[elseStart].indent <= item.indent) throw new Error(`Python line ${lines[elseIndex].line}: expected an indented block.`);
-            output.push('else {', ...block(lines[elseStart].indent), '}');
-          }
-        }
-      } else output.push(simple(item.text, item.line));
+    if (pending) {
+      blocks.push({});
+      const conditional = line.match(/^(if|elif|while)\s+(.+):$/);
+      const loop = line.match(/^for\s+(\w+)\s+in\s+(.+):$/);
+      if (conditional) output.push((conditional[1] === 'elif' ? 'else if' : conditional[1]) + '(' + expr(conditional[2]) + '){');
+      else if (line === 'else:') output.push('else {');
+      else if (loop) {
+        const [, name, iterable] = loop;
+        const range = iterable.match(/^range\((.*)\)$/);
+        names.add(name);
+        if (range) {
+          const args = range[1].split(',').map(expr);
+          if (args.length > 3) fail('range expects a start, stop and optional step.');
+          const start = args.length === 1 ? '0' : args[0], stop = args.length === 1 ? args[0] : args[1];
+          const step = args[2]?.trim() ?? '1';
+          if (!/^-?[1-9]\d*$/.test(step)) fail('use a nonzero integer literal for the step.');
+          output.push('for(int ' + name + '=' + start + ';' + name + (step.startsWith('-') ? '>' : '<') + stop + ';' + name + '+=' + step + '){');
+        } else if (/^\w+$/.test(iterable)) {
+          const idx = '$index' + i;
+          output.push('for(int ' + idx + '=0;' + idx + '<len(' + iterable + ');' + idx + '++){ var ' + name + '=' + iterable + '[' + idx + '];');
+        } else fail('iterate over a named list, a string or range().');
+      } else fail('unsupported block.');
+      continue;
     }
-    return output;
-  };
-  if (!lines.length) throw new Error('Enter a Python program to run.');
-  const body = block(lines[0].indent);
-  if (cursor < lines.length) throw new Error(`Python line ${lines[cursor].line}: could not parse this block.`);
-  return `import java.util.*; public class Main { public static void main(String[] args) { Scanner __input = new Scanner(System.in); ${body.join('\n')} } }`;
+    const print = line.match(/^print\((.*)\)$/);
+    const assign = line.match(/^(\w+)(\[[^\]]+\])?\s*(\+=|-=|\*=|\/=|=)\s*(.+)$/);
+    if (print) {
+      const args = print[1];
+      output.push('System.out.println(' + expr(args) + ');');
+    }
+    else if (assign) {
+      const [, name, index, op, value] = assign;
+      const declare = !index && op === '=' && !names.has(name);
+      if (declare) names.add(name);
+      output.push((declare ? 'var ' : '') + name + expr(index ?? '') + op + expr(value) + ';');
+    } else if (/^return\b/.test(line) && output === methods) output.push(expr(line) + ';');
+    else if (/^\w+(?:\.append)?\(.*\)$/.test(line)) output.push(expr(line) + ';');
+    else if (line === 'pass') output.push(';');
+    else fail('unsupported statement. Check the syntax and any missing colon.');
+  }
+  if (pending) throw Error('Expected an indented block.');
+  while (blocks.length) closeBlock();
+  return methods.join('\n') + '\nstatic void main(){\n' + main.join('\n') + '\n}';
 }
 
 function csharpToJava(source) {
-  if (typeof source !== 'string' || source.length > 50_000) throw new Error('Source code must be under 50,000 characters.');
-  let body = source.replace(/^\s*using\s+(?:System(?:\.Linq)?|System\.Collections\.Generic)\s*;\s*/gm, '');
-  const main = /\b(?:static\s+)?void\s+Main\s*\([^)]*\)\s*\{/m.exec(body);
-  if (main) {
-    const open = body.indexOf('{', main.index + main[0].length - 1); let depth = 0; let quote = ''; let escaped = false; let close = -1;
-    for (let i = open; i < body.length; i++) {
-      const char = body[i];
-      if (quote) { if (escaped) escaped = false; else if (char === '\\') escaped = true; else if (char === quote) quote = ''; continue; }
-      if (char === '"' || char === "'") { quote = char; continue; }
-      if (char === '{') depth++;
-      if (char === '}' && --depth === 0) { close = i; break; }
-    }
-    if (close < 0) throw new Error('C# Main method has an unclosed block.');
-    body = body.slice(open + 1, close);
-  }
-  body = body
-    .replace(/\b(?:int|long)\.Parse\(\s*Console\.ReadLine\(\)\s*\??\s*\)/g, '__input.nextInt()')
-    .replace(/\bConvert\.ToInt32\(\s*Console\.ReadLine\(\)\s*\??\s*\)/g, '__input.nextInt()')
-    .replace(/Console\.ReadLine\(\)\s*\??/g, '__input.nextLine()')
-    .replace(/new\s+string\(\s*([A-Za-z_]\w*)\.Reverse\(\)\.ToArray\(\)\s*\)/g, 'new StringBuilder($1).reverse().toString()')
+  const body = source
+    .replace(/^\s*using\s+System(?:\.Linq|\.Collections\.Generic)?\s*;\s*/gm, '')
+    .replace(/\bvoid\s+Main\s*\(/g, 'void main(')
+    .replace(/\b(?:int\.Parse|long\.Parse|Convert\.ToInt32)\(\s*Console\.ReadLine\(\)\s*!?\s*\)/g, '__input.nextInt()')
+    .replace(/Console\.ReadLine\(\)!?/g, '__input.nextLine()')
+    .replace(/new\s+string\(\s*(\w+)\.Reverse\(\)\.ToArray\(\)\s*\)/g, 'new StringBuilder($1).reverse().toString()')
     .replace(/Console\.WriteLine\s*\(/g, 'System.out.println(')
     .replace(/Console\.Write\s*\(/g, 'System.out.print(');
-  if (/\b(?:namespace|unsafe|Process|File|Directory|Environment|Assembly|Reflection)\b/.test(body)) throw new Error('This C# feature is outside the supported learning subset.');
-  return `import java.util.*; public class Main { public static void main(String[] args) { Scanner __input = new Scanner(System.in); ${body} } }`;
+  return /\bstatic\s+void\s+main\s*\(/.test(body) ? body : 'static void main(){\n' + body + '\n}';
 }
 
 function prepare(language, code) {
+  if (typeof code !== 'string' || code.length > 50_000) throw Error('Source code must be under 50,000 characters.');
   if (language === 'java') return code;
-  if (language === 'python') return pythonToJava(code);
-  if (language === 'csharp') return csharpToJava(code);
-  throw new Error('Choose Java, Python, or C# for this challenge.');
+  if (language === 'python') return protectedText(code, true, pythonToJava);
+  if (language === 'csharp') return protectedText(code, false, csharpToJava);
+  throw Error('Choose Java, Python, or C# for this challenge.');
 }
 
-export function interpretCode(language, code, input = '') { return interpretJavaSubset(prepare(language, code), input); }
-export function createInteractiveCodeProgram(language, code) { return createJavaInteractiveProgram(prepare(language, code)); }
+export function interpretCode(language, code, input = '') { return interpretJavaSubset(prepare(language, code), input, language); }
+export function createInteractiveCodeProgram(language, code) { return interactive(prepare(language, code), language); }
 export function evaluateCodeSubmission(language, code, customInput, cases) {
-  if (language === 'java') return evaluateJavaSubmission(code, customInput, cases);
-  return evaluateJavaSubmission(prepare(language, code), customInput, cases);
+  return evaluateJavaSubmission(prepare(language, code), customInput, cases, language);
 }
