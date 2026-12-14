@@ -15,6 +15,10 @@ export function RouteContent({ children }: { children: ReactNode }) {
     if (from === pathname) return;
 
     if (!hash && navigation !== "POP") window.scrollTo({ top: 0, behavior: "instant" });
+    if (!hash && navigation !== "POP" && !document.querySelector("dialog[open],[aria-modal=true]")) {
+      const target = document.getElementById("workspace-main") ?? content.current;
+      target?.focus({ preventScroll: true });
+    }
     const sharedEmblem = (from === "/" && trackPath.test(pathname)) || (pathname === "/" && trackPath.test(from));
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const page = content.current;
@@ -35,5 +39,5 @@ export function RouteContent({ children }: { children: ReactNode }) {
     };
   }, [pathname, hash, navigation]);
 
-  return <div ref={content} className="route-content">{children}</div>;
+  return <div ref={content} className="route-content" tabIndex={-1}>{children}</div>;
 }

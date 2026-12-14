@@ -9,8 +9,7 @@
 }
 :root[data-theme="light"] { --ui-line: #e3dfe8; --ui-muted: #625c70; }
 body { background-color: var(--canvas, #f7f6f9); }
-.panel, .stat-card, .auth-card, .profile-card, .track-card, .mission-row,
-.challenge-list, .ide-panel, .classroom-select {
+.panel, .auth-card, .profile-card, .track-card, .mission-row, .challenge-list, .ide-panel, .classroom-select {
   border-radius: 16px;
   box-shadow: var(--card-shadow);
 }
@@ -27,7 +26,7 @@ body { background-color: var(--canvas, #f7f6f9); }
 .profile-totals dd { font-variant-numeric: tabular-nums; }
 .leaderboard-table tr[data-viewer] th { box-shadow: inset 3px 0 var(--ui-purple); }
 .admin-table tbody tr:has(:checked) td, .quiz-take-question label:has(:checked) { background: var(--soft-accent); }
-.admin-pager button, .admin-table-action { min-height: 34px; }
+.admin-table-action { min-height: 34px; }
 .button, .quest-button, .track-card, .dashboard-track, .classroom-select, .track-action svg {
   transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-content) ease, border-color var(--motion-fast);
 }
@@ -132,11 +131,6 @@ body { background-color: var(--canvas, #f7f6f9); }
 @media(max-width:480px) { .story { padding-inline: 16px; } .story-hero { padding: 24px 18px; } }
 
 /* Workspace hierarchy */
-.weekly-practice-next {
-  padding: 16px;
-  border-radius: 12px;
-  background: var(--soft-accent);
-}
 .level-progress-track i { transition: width var(--motion-progress) var(--ease-out); }
 .ide-problem, .terminal-panel { border-block-start: 1px solid var(--ui-line); }
 /* Practice navigation */
@@ -220,7 +214,7 @@ body { background-color: var(--canvas, #f7f6f9); }
 .leaderboard-table tbody tr:first-child td:first-child { color: var(--ui-purple); font-weight: 800; }
 .quiz-take-question label:has(:checked) { box-shadow: inset 3px 0 var(--ui-purple); }
 .teaching-directory .classroom-select { width: 100%; }
-.teaching-directory, .classroom-assignment, .stats-grid, .profile-totals { animation: arrive var(--motion-content) var(--ease-out); }
+.teaching-directory, .classroom-assignment, .profile-totals { animation: arrive var(--motion-content) var(--ease-out); }
 
 /* Classroom assignments */
 .assignment-list {
@@ -359,7 +353,7 @@ body { background-color: var(--canvas, #f7f6f9); }
 .checkpoints i[data-done=true], .path-chapter li:has([data-state=done])::after { background: var(--ui-purple); }
 .path-chapter li { position: relative; }
 .path-chapter li:has([data-state=done]):not(:last-child)::after { content: ""; position: absolute; left: 36px; top: 100%; height: 12px; width: 3px; }
-.path-meter progress::-webkit-progress-value, .lesson-progress i { transition: width var(--motion-progress) var(--ease-out); }
+.path-meter progress::-webkit-progress-value { transition: width var(--motion-progress) var(--ease-out); }
 .completion-popup-icon { position: relative; }
 .reward-particles { position: absolute; inset: 0; pointer-events: none; }
 .reward-particles i { position: absolute; inset: 0; }
@@ -368,8 +362,7 @@ body { background-color: var(--canvas, #f7f6f9); }
 @keyframes burst { 12% { opacity: 1; } to { transform: translateY(-24px); opacity: 0; } }
 
 /* Lesson review and touch actions */
-.lesson-select, .selection-bar, .confirm-actions { display: flex; align-items: center; gap: 10px; }
-.lesson-select input { accent-color: var(--ui-purple); width: 17px; height: 17px; }
+.selection-bar, .confirm-actions { display: flex; align-items: center; gap: 10px; }
 .selection-bar { position: sticky; bottom: 20px; z-index: 3; width: fit-content; max-width: 100%; margin: 14px auto; padding: 7px 10px; border-radius: 14px; background: #342440; color: #fff; box-shadow: 0 6px 22px #25133036; }
 .selection-bar button, .hold-action { cursor: pointer; color: inherit; padding: 8px 12px; border: 1px solid #ffffff42; border-radius: 9px; background: #ffffff13; }
 .selected-stack { position: relative; width: 26px; height: 22px; }

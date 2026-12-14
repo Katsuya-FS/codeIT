@@ -34,8 +34,12 @@ export const teacherLessonSubmissionsRoutes = (controller: TeacherLessonSubmissi
 export class AdminLessonSubmissionsController {
   constructor(private readonly submissions: LessonSubmissionsService) {}
 
-  list(status = 'pending', page = '1', limit = '25', search = '') {
-    return this.submissions.listForAdmin(status, page, limit, search);
+  list(status = 'pending', page = '1', limit = '25', search = '', order = 'newest') {
+    return this.submissions.listForAdmin(status, page, limit, search, order);
+  }
+
+  detail(id: string) {
+    return this.submissions.detailForAdmin(id);
   }
 
   async file(id: string, response: ServerResponse) {
@@ -52,7 +56,8 @@ export class AdminLessonSubmissionsController {
 }
 
 export const adminLessonSubmissionsRoutes = (controller: AdminLessonSubmissionsController) => [
-  route('GET', '/admin/dashboard/submissions', { auth: ['Super Admin'] }, ({ query }) => controller.list(query('status'), query('page'), query('limit'), query('search'))),
+  route('GET', '/admin/dashboard/submissions', { auth: ['Super Admin'] }, ({ query }) => controller.list(query('status'), query('page'), query('limit'), query('search'), query('order'))),
+  route('GET', '/admin/dashboard/submissions/:id', { auth: ['Super Admin'] }, ({ param }) => controller.detail(param('id'))),
   route('GET', '/admin/dashboard/submissions/:id/file', { auth: ['Super Admin'] }, ({ param, response }) => controller.file(param('id'), response)),
   route('POST', '/admin/dashboard/submissions/:id/approve', { auth: ['Super Admin'], limit: 30 }, ({ user, param }) => controller.approve(user(), param('id'))),
   route('POST', '/admin/dashboard/submissions/:id/reject', { auth: ['Super Admin'], limit: 30 }, ({ user, param, body }) => controller.reject(user(), param('id'), body())),

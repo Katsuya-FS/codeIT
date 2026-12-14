@@ -16,6 +16,8 @@
     "report:weekly-practice": "node -r ts-node/register src/report-weekly-practice.ts",
     "lint": "eslint \"src/**/*.ts\"",
     "test:assistants": "node -r ts-node/register --test test/assistants.test.cjs",
+    "test:titles": "node -r ts-node/register --test test/titles.test.cjs",
+    "test:dashboard": "node -r ts-node/register --test test/dashboard.test.cjs",
     "test:weekly-practice": "node -r ts-node/register --test test/weekly-practice.test.cjs"
   },
   "dependencies": {

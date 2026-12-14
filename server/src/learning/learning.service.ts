@@ -1,6 +1,7 @@
-import { studentSummary } from './student-summary';
+import { publishedLessonCount, studentSummary } from './student-summary';
 import { courseModuleLanguage } from './course-language';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/errors';
+import { recordEarnedLevels } from '../gamification/level-titles';
 import { randomUUID } from 'node:crypto';
 import { DataSource, DeepPartial, ObjectLiteral, Repository } from 'typeorm';
 import type { StudentProfile } from '../identity/entities/student-profile.entity';
@@ -76,6 +77,7 @@ export class LearningService {
         'INSERT IGNORE INTO `PointLedgerEntries` (`id`,`student_user_id`,`source_type`,`source_id`,`points_delta`) VALUES (?,?,?,?,5)',
         [randomUUID(), userId, 'lesson', lessonId],
       ) as { affectedRows?: number };
+      if (insert.affectedRows || reward.affectedRows) await recordEarnedLevels(manager, userId);
       return {
         id: completion.id, lessonVersionId: versionId, completedAt: completion.completedAt,
         alreadyCompleted: Number(insert.affectedRows ?? 0) === 0,
@@ -118,9 +120,11 @@ export class LearningService {
       if (!version) throw new NotFoundException('Lesson version not found.');
       version.status = 'published'; version.publishedAt = new Date();
       const lesson = await manager.getRepository<Lesson>('Lessons').findOneByOrFail({ id: version.lessonId });
+      const firstLesson = lesson.status !== 'published' && await publishedLessonCount(manager) === 0;
       lesson.status = 'published';
       await manager.getRepository<Lesson>('Lessons').save(lesson);
       await manager.getRepository<LessonVersion>('LessonVersions').save(version);
+      if (firstLesson) await recordEarnedLevels(manager);
       return { id: version.id, lessonId: lesson.id, versionNumber: version.versionNumber, status: version.status, publishedAt: version.publishedAt };
     });
   }
@@ -129,7 +133,11 @@ export class LearningService {
     if (!lesson) throw new NotFoundException('Lesson not found.');
     if (lesson.status !== 'published') throw new ConflictException('This lesson is already unpublished.');
     lesson.status = 'draft';
-    await this.lessons.save(lesson);
+    await this.dataSource.transaction(async manager => {
+      await manager.getRepository<Lesson>('Lessons').save(lesson);
+      // A shorter curriculum can grant the completion bonus to existing learners.
+      await recordEarnedLevels(manager);
+    });
     return { id: lesson.id, status: lesson.status };
   }
   async republishLesson(lessonId: string) {
@@ -143,6 +151,7 @@ export class LearningService {
       const [version] = await manager.query("SELECT id FROM LessonVersions WHERE lesson_id = ? AND status = 'published' LIMIT 1", [lessonId]);
       if (!version) throw new ConflictException('This lesson has no published version to restore.');
       await manager.query("UPDATE Lessons SET status = 'published' WHERE id = ?", [lessonId]);
+      if (await publishedLessonCount(manager) === 1) await recordEarnedLevels(manager);
       return { id: lessonId, status: 'published' };
     });
   }
@@ -152,7 +161,11 @@ export class LearningService {
     const count = await this.lessons.countBy({ moduleId, status: 'published' });
     if (!count) throw new BadRequestException('Publish at least one lesson before publishing the module.');
     module.status = 'published';
-    await this.modules.save(module);
+    await this.dataSource.transaction(async manager => {
+      const firstModule = await publishedLessonCount(manager) === 0;
+      await manager.getRepository<CourseModule>('CourseModules').save(module);
+      if (firstModule) await recordEarnedLevels(manager);
+    });
     return { id: module.id, status: module.status };
   }
 

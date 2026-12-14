@@ -63,7 +63,7 @@
 @media (forced-colors: active) {
   .appearance-choice:has(:checked) { outline: 2px solid Highlight; outline-offset: -3px; }
 }
-.student-level-card .level-title, .profile-level .level-title {
+.profile-level .level-title {
   display: inline-flex;
   align-items: center;
   justify-self: start;
@@ -76,7 +76,7 @@
 }
 @media (min-width: 761px) and (max-width: 900px) {
   .topbar { gap: 16px; padding-inline: 16px; }
-  .main-nav, .top-actions { gap: 10px; }
+  .top-actions { gap: 10px; }
 }
 
 :root[data-theme="dark"] {
@@ -176,7 +176,7 @@
     background-color: var(--surface);
     color: var(--muted);
   }
-  & .admin-table tbody tr:hover, & .catalog-lesson:hover { background: var(--raised); }
+  & .admin-table tbody tr:hover { background: var(--raised); }
   & :is(.mini-progress, .level-progress-track) { background: #504658; }
   & :is(.mini-progress, .level-progress-track) i { background: var(--accent); }
   & :is(.auth-form-error, .profile-error, .field-error, .danger-action) { color: #ffb5ad; }
@@ -191,15 +191,12 @@
   }
   & .status-pending { background: #483724; color: #ffd396; }
   & :focus-visible { outline: 3px solid #ffbd66; outline-offset: 2px; }
-  & .admin-search:focus-within { outline: 2px solid #ffbd66; }
-  & .mission-emblem span, & .button-light { color: #35234a; }
+  & .button-light { color: #35234a; }
   & :is(.classroom-pdf-viewer iframe, .submission-pdf-preview, .lesson-pdf-preview) {
     color-scheme: light;
   }
 }
 :root[data-theme="dark"] .brand-mark { color: #35234a; }
-:root[data-theme="dark"] .continue-card { box-shadow: 0 5px 0 #33253d; }
-:root[data-theme="dark"] .workspace-heading > svg { box-shadow: 0 3px 0 #241b2b; }
 :root[data-theme="dark"] :is(.classroom-select small, .classroom-select span,
   .classroom-status-row span, .submission-review-copy p, .submission-review-copy small,
   .submission-review-actions label, .quiz-question-editor > p, .auth-switch) { color: var(--muted); }

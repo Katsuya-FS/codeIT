@@ -7,6 +7,10 @@ import './ui-polish.css';
 import './appearance.css';
 import './landing.css';
 import './interactions.css';
+import './styles/glass.css';
+import './styles/shell.css';
+import './dashboard/dashboard.css';
+import './profile/profile.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>,

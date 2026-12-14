@@ -62,7 +62,7 @@ export function LandingPage() {
       <article className="quest-step" data-active={step === i} key={item.title}><span><item.icon/></span><div><h3>{item.title}</h3><p>{item.detail}</p></div></article>)}</div></section>
     <section id="languages"><h2>Choose a language</h2><div className="track-grid">{tracks.map(track =>
       <Link className={"track-card " + track.slug} to={"/learn/" + track.slug} key={track.slug}><LanguageEmblem logo={track.logo} slug={track.slug}/><h3>{track.name}</h3><p>{track.description}</p><span className="track-action">Explore {track.name} <ArrowRight size={17}/></span></Link>)}</div></section>
-    <Link className="track-action" to="/my-learning">My learning <ArrowRight size={17}/></Link>
+    <Link className="track-action" to="/dashboard">Dashboard <ArrowRight size={17}/></Link>
   </main>;
 }
 

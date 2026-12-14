@@ -1,3 +1,5 @@
+import { dashboardRoutes } from '../dashboard/dashboard.controller';
+import { DashboardService } from '../dashboard/dashboard.service';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { ClassroomLessonsController, classroomLessonsRoutes } from '../classrooms/classroom-lessons.controller';
@@ -85,6 +87,7 @@ async function initializeApi() {
     ...classroomLessonsRoutes(new ClassroomLessonsController(new ClassroomLessonsService(db, config))),
     ...classroomQuizzesRoutes(new ClassroomQuizzesController(new ClassroomQuizzesService(db))),
     ...leaderboardsRoutes(new LeaderboardsController(new LeaderboardsService(db))),
+    ...dashboardRoutes(new DashboardService(db)),
     ...weeklyPracticeRoutes(db),
   ], auth, config);
 }

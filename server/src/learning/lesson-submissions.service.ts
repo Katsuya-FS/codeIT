@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/errors';
 import type { ServerEnvironment } from '../config/environment';
 import { lessonUploadDirectory } from '../config/server-directory';
+import { publishedLessonCount } from './student-summary';
+import { recordEarnedLevels } from '../gamification/level-titles';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -62,7 +64,23 @@ export class LessonSubmissionsService {
     return { id, title, moduleId: body.moduleId, fileName: safeOriginalName, status: 'pending' };
   }
 
-  async listForAdmin(status = 'pending', pageValue = '1', limitValue = '25', searchValue = '') {
+  private readonly reviewFields = `SELECT submission.id, submission.title, submission.description, submission.status,
+        submission.original_file_name AS fileName, submission.file_size AS fileSize,
+        submission.rejection_reason AS rejectionReason, submission.created_at AS createdAt,
+        module.id AS moduleId, module.title AS moduleTitle, teacher.id AS teacherId,
+        teacher.display_name AS teacherName, teacher.email AS teacherEmail
+        FROM \`TeacherLessonSubmissions\` submission
+        INNER JOIN \`CourseModules\` module ON module.id = submission.module_id
+        INNER JOIN \`UserAccounts\` teacher ON teacher.id = submission.teacher_user_id`;
+
+  async detailForAdmin(id: string) {
+    const [row] = await this.db.query(`${this.reviewFields} WHERE submission.id = ?`, [id]);
+    if (!row) throw new NotFoundException('Submission not found.');
+    return row;
+  }
+
+  async listForAdmin(status = 'pending', pageValue = '1', limitValue = '25', searchValue = '', order = 'newest') {
+    const direction = order === 'oldest' ? 'ASC' : 'DESC';
     if (!['pending', 'approved', 'rejected', 'all'].includes(status)) throw new BadRequestException('Invalid submission status filter.');
     const { page, limit, offset } = this.pagination(pageValue, limitValue);
     const search = searchValue.trim();
@@ -72,15 +90,7 @@ export class LessonSubmissionsService {
     if (search) { clauses.push('(submission.title LIKE ? OR teacher.display_name LIKE ? OR teacher.email LIKE ?)'); params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const [rows, countRows] = await Promise.all([
-      this.db.query(`SELECT submission.id, submission.title, submission.description, submission.status,
-        submission.original_file_name AS fileName, submission.file_size AS fileSize,
-        submission.rejection_reason AS rejectionReason, submission.created_at AS createdAt,
-        module.id AS moduleId, module.title AS moduleTitle, teacher.id AS teacherId,
-        teacher.display_name AS teacherName, teacher.email AS teacherEmail
-        FROM \`TeacherLessonSubmissions\` submission
-        INNER JOIN \`CourseModules\` module ON module.id = submission.module_id
-        INNER JOIN \`UserAccounts\` teacher ON teacher.id = submission.teacher_user_id
-        ${where} ORDER BY submission.created_at DESC LIMIT ? OFFSET ?`, [...params, limit, offset]),
+      this.db.query(`${this.reviewFields} ${where} ORDER BY submission.created_at ${direction}, submission.id LIMIT ? OFFSET ?`, [...params, limit, offset]),
       this.db.query(`SELECT COUNT(*) AS total FROM \`TeacherLessonSubmissions\` submission
         INNER JOIN \`UserAccounts\` teacher ON teacher.id = submission.teacher_user_id ${where}`, params) as Promise<Array<{ total: string | number }>>,
     ]);
@@ -100,6 +110,7 @@ export class LessonSubmissionsService {
         await manager.query('INSERT INTO `Lessons` (id,module_id,title,sequence,status) VALUES (?,?,?,?,\'published\')', [lessonId, submission.module_id, submission.title, sequence]);
         await manager.query(`INSERT INTO \`LessonVersions\` (id,lesson_id,version_number,content,status,published_at)
           VALUES (?,?,1,?,'published',CURRENT_TIMESTAMP(3))`, [versionId, lessonId, submission.description]);
+        if (await publishedLessonCount(manager) === 1) await recordEarnedLevels(manager);
         await manager.query(`UPDATE \`TeacherLessonSubmissions\` SET status='approved', reviewed_by_user_id=?, reviewed_at=CURRENT_TIMESTAMP(3), published_lesson_id=? WHERE id=?`, [admin.id, lessonId, id]);
         return { id, status: 'approved', lessonId, versionId, sequence };
       });

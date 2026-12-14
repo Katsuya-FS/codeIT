@@ -16,6 +16,7 @@ export default function AppearanceControl({ compact, open, onToggle }: {
   open: boolean;
   onToggle: () => void;
 }) {
+  const [solid, setSolid] = useState(() => document.documentElement.dataset.solid === "true");
   const [mode, setMode] = useState<Appearance>(() => {
     const saved = document.documentElement.dataset.appearance;
     return saved === "light" || saved === "dark" ? saved : "system";
@@ -71,6 +72,15 @@ export default function AppearanceControl({ compact, open, onToggle }: {
   return <div className="header-disclosure" data-panel="appearance">
     <button type="button" className="story-appearance-trigger" aria-label={`Appearance: ${mode}`}
       title="Appearance" aria-expanded={open} aria-controls="appearance-options" onClick={onToggle}><ModeIcon size={18}/></button>
-    <div id="appearance-options" className="header-popover" hidden={!open}>{selector}</div>
+    <div id="appearance-options" className="header-popover" hidden={!open}>{selector}
+      <label className="solid-toggle">
+        <input type="checkbox" checked={solid} onChange={event => {
+          const value = event.target.checked;
+          setSolid(value);
+          document.documentElement.dataset.solid = String(value);
+          try { localStorage.setItem("codeit.solid", String(value)); } catch { /* memory only */ }
+        }}/>Solid surfaces
+      </label>
+    </div>
   </div>;
 }

@@ -1,13 +1,18 @@
-import { type ChallengeProgress, type CourseModule, ChallengeProgressPanel, DashboardTrack, languagePath, LearningFeedback, PathMeter, tracks, useChallengeCatalog, useLearningPath } from "./learningPath";
-import { Checkpoints, EmptyState, ReviewSelection, Skeleton, UnpublishDialog } from "./Feedback";
+import { type ChallengeProgress, languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "./learningPath";
+import { Checkpoints, EmptyState, Skeleton } from "./Feedback";
 import { SwipeRow } from "./SwipeRow";
 import SkillMap from "./SkillMap";
-import WeeklyPractice from "./WeeklyPractice";
+import DashboardLayout from "./layouts/DashboardLayout";
+import PublicLayout from "./layouts/PublicLayout";
+import { home } from "./layouts/navigation";
+import { AttentionList } from "./dashboard/Widgets";
+import { refreshDashboard, useDashboard, type ProfileData } from "./dashboard/useDashboard";
+import { ConfirmDialog } from "./components/ConfirmDialog";
+
 import { LandingPage, TrackPage, safeTrackReturn } from "./Landing";
-import AppearanceControl from "./AppearanceControl";
-import CodeITSupport from "./CodeITSupport";
 import CodingTutor, { type CodingTutorHandle } from "./CodingTutor";
-import { levelUpReward, titleForLevel } from "./levelTitles";
+import { levelUpReward, openTitleSelector, type LevelSnapshot } from "./levelTitles";
+import ProfilePage from "./profile/ProfilePage";
 import { Leaderboard, OverallLeaderboard } from "./Leaderboard";
 import { RouteContent } from "./RouteContent";
 import type { PracticeLanguage } from "./ChallengeEditor";
@@ -40,27 +45,27 @@ import {
 import {
   ArrowRight,
   BookOpen,
-  Braces,
   Check,
-  ChevronDown,
   CircleAlert,
-  CircleHelp,
   Code2,
-  GraduationCap,
   LoaderCircle,
   LockKeyhole,
-  LogOut,
-  Menu,
   Play,
   Plus,
-  Search,
-  ShieldCheck,
   Sparkles,
   Trophy,
   Upload,
-  Users,
   X,
 } from "lucide-react";
+
+const StudentDashboard = lazy(() => import("./dashboard/StudentDashboard"));
+const TeacherDashboard = lazy(() => import("./dashboard/TeacherDashboard"));
+const AdminDashboard = lazy(() => import("./dashboard/AdminDashboard"));
+const ManagementPage = lazy(() => import("./admin/ManagementPage"));
+const SubmissionReviewPage = lazy(() => import("./admin/SubmissionReviewPage"));
+const PathsPage = lazy(() => import("./learning/LearningPages").then(module => ({ default: module.PathsPage })));
+const LessonsPage = lazy(() => import("./learning/LearningPages").then(module => ({ default: module.LessonsPage })));
+const ProgressPage = lazy(() => import("./learning/LearningPages").then(module => ({ default: module.ProgressPage })));
 
 type User = { id: string; displayName: string; email: string; role: string };
 type CompletionCelebration = {
@@ -72,58 +77,25 @@ type CompletionCelebration = {
 };
 const api = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
 
-async function fetchStudentLevel(): Promise<number | null> {
+async function fetchStudentLevel(): Promise<LevelSnapshot | null> {
   try {
-    const response = await apiFetch("/me/progress");
+    const response = await apiFetch("/me");
     if (!response.ok) return null;
-    const progress = (await response.json()) as { level?: unknown };
-    return typeof progress.level === "number" ? progress.level : null;
+    const { summary, titles } = (await response.json()) as ProfileData;
+    return summary && titles ? { level: summary.level, titles } : null;
   } catch {
     return null;
   }
 }
 
-function App() {
+export default function App() {
   const { pathname, hash } = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
-  const landing = pathname === "/";
   const admin = user?.role === "Admin" || user?.role === "Super Admin";
-  const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 850px)").matches);
-  const [openPanel, setOpenPanel] = useState<"navigation" | "appearance" | "profile" | null>(null);
-  const header = useRef<HTMLElement>(null);
-  useEffect(() => {
-    setOpenPanel(null);
-  }, [pathname, hash]);
-  useEffect(() => {
-    const mobile = window.matchMedia("(max-width: 850px)");
-    const resize = () => { setCompact(mobile.matches); setOpenPanel(null); };
-    mobile.addEventListener("change", resize);
-    return () => mobile.removeEventListener("change", resize);
-  }, []);
-  useEffect(() => {
-    if (!openPanel) return;
-    const group = header.current?.querySelector<HTMLElement>(`[data-panel="${openPanel}"]`);
-    const close = () => setOpenPanel(null);
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        close();
-        group?.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus();
-      }
-    };
-    const onOutside = (event: Event) => {
-      if (event.target instanceof Node && !group?.contains(event.target)) close();
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onOutside);
-    document.addEventListener("focusin", onOutside);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onOutside);
-      document.removeEventListener("focusin", onOutside);
-    };
-  }, [openPanel]);
+  const superAdmin = user?.role === "Super Admin";
+  const learner = user?.role === "Student" || user?.role === "Teacher";
   const [notice, setNotice] = useState("");
   const [celebration, setCelebration] = useState<CompletionCelebration | null>(
     null,
@@ -156,78 +128,22 @@ function App() {
         credentials: "include",
       });
     } finally {
+      if (user) {
+        try {
+          sessionStorage.removeItem("codeit.dismissed." + user.id + "." + user.role);
+          sessionStorage.removeItem("codeit.weekly." + user.id);
+        } catch { /* Storage is optional. */ }
+      }
+      setNotice("");
+      setCelebration(null);
       setUser(null);
       setAccessToken(null);
       setClientToken(null);
     }
   };
   const canUpload = user?.role === "Teacher" || user?.role === "Super Admin";
-  const systemLinks = <>{admin ? <Link to="/admin" aria-current={pathname === "/admin" ? "page" : undefined}>{user?.role === "Super Admin" ? "Super Admin dashboard" : "Account management"}</Link> : <>
-    <Link aria-current={landing ? "page" : undefined} to="/">Overview</Link>
-    <Link aria-current={pathname === "/my-learning" || pathname.startsWith("/lessons/") ? "location" : undefined} to="/my-learning">My learning</Link>
-    <Link aria-current={pathname === "/challenges" ? "page" : undefined} to="/challenges">Practice</Link>
-    <Link aria-current={pathname.startsWith("/classrooms") ? "location" : undefined} to="/classrooms">Classroom</Link>
-    {(user?.role === "Student" || user?.role === "Teacher") && <Link aria-current={pathname === "/leaderboard" ? "page" : undefined} to="/leaderboard">Leaderboard</Link>}
-  </>}{canUpload && <Link to="/upload-a-lesson" aria-current={pathname === "/upload-a-lesson" ? "page" : undefined}>Upload a lesson</Link>}</>;
-  const navigationMenu = <div className="story-navigation header-disclosure" data-panel="navigation">
-    <button className="story-nav-trigger" type="button" aria-expanded={openPanel === "navigation"} aria-controls="landing-navigation"
-      aria-label="Navigation" onClick={() => setOpenPanel(openPanel === "navigation" ? null : "navigation")}>
-      <Menu size={20}/>
-    </button>
-    <div id="landing-navigation" className="header-popover" hidden={openPanel !== "navigation"} onClick={() => setOpenPanel(null)}>
-      <nav aria-label="System navigation">{systemLinks}</nav>
-    </div>
-  </div>;
-  return (
-    <div className="app-shell">
-      <SkillMap />
-      <header ref={header} className={landing ? "topbar story-header" : "topbar"}>
-        <Link to="/" className="brand">
-          <span className="brand-mark">
-            <Braces size={20} />
-          </span>
-          <span>
-            code<span className="brand-accent">IT</span>
-          </span>
-        </Link>
-        {(!landing || !compact) && <nav className={landing ? "story-links" : "main-nav"} aria-label="System navigation">{systemLinks}</nav>}
-        <div className="top-actions">
-          <AppearanceControl compact open={openPanel === "appearance"} onToggle={() => setOpenPanel(openPanel === "appearance" ? null : "appearance")} />
-          {user ? (
-            <div className="header-disclosure" data-panel="profile">
-              <button
-                className="profile-button"
-                aria-label="Account" aria-expanded={openPanel === "profile"}
-                onClick={() => setOpenPanel(openPanel === "profile" ? null : "profile")}
-              >
-                <span className="avatar">
-                  {user.displayName.slice(0, 1).toUpperCase()}
-                </span>
-                <ChevronDown size={15} />
-              </button>
-              {openPanel === "profile" && (
-                <div className="profile-menu">
-                  <div className="profile-menu-name">{user.displayName}</div>
-                  <div className="profile-menu-email">{user.email}</div>
-                  <Link to="/profile" onClick={() => setOpenPanel(null)}>
-                    View and edit profile
-                  </Link>
-                  <button onClick={logout}>
-                    <LogOut size={15} /> Sign out
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <Link className="button button-primary" to="/login">
-              Sign in <ArrowRight size={16} />
-            </Link>
-          )}
-          {landing && compact && navigationMenu}
-        </div>
-      </header>
-      {user && <CodeITSupport key={user.id + ":" + user.role} token={accessToken} role={user.role} />}
-      <RouteContent><Routes>
+  const content = (
+      <RouteContent><Suspense fallback={<Skeleton label="Loading page" />}><Routes>
         <Route
           path="/login"
           element={
@@ -309,34 +225,34 @@ function App() {
             />
           }
         />
-        <Route
-          path="/admin"
-          element={
-            <AdminPage
-              key={user ? user.id + user.role : "signed-out"}
-              ready={sessionReady}
-              user={user}
-              token={accessToken}
-              setNotice={setNotice}
-            />
-          }
-        />
-        <Route
-          path="/my-learning"
-          element={
-            <Dashboard
-              key={user?.id ?? "guest"}
-              user={user}
-              accessToken={accessToken}
-              setNotice={setNotice}
-            />
-          }
-        />
-        <Route path="/" element={["#continue", "#curriculum"].includes(hash) ? <Navigate replace to={"/my-learning" + hash} /> : <LandingPage />} />
+        <Route path="/dashboard" element={<Navigate replace to={user ? home(user.role) : "/login"} />} />
+        <Route path="/my-learning" element={hash === "#curriculum" && superAdmin ? <Navigate replace to="/admin/lessons" /> : hash === "#curriculum" ? <Navigate replace to="/lessons" /> :
+          hash === "#learning-paths" ? <Navigate replace to="/learning-paths" /> :
+          user?.role === "Student" ? <StudentDashboard /> : <Navigate replace to={user ? home(user.role) : "/login"} />} />
+        <Route path="/teaching" element={user?.role === "Teacher" ? <TeacherDashboard /> : <Navigate replace to="/dashboard" />} />
+        <Route path="/learning-paths" element={learner ? <PathsPage /> : <Navigate replace to="/dashboard" />} />
+        <Route path="/lessons" element={learner ? <LessonsPage /> : <Navigate replace to="/dashboard" />} />
+        <Route path="/progress" element={user?.role === "Student" ? <ProgressPage /> : <Navigate replace to="/dashboard" />} />
+        <Route path="/notifications" element={user ? <main className="dashboard"><h1>Notifications</h1><div className="glass-panel"><AttentionList full /></div></main> : <Navigate replace to="/login" />} />
+        <Route path="/admin" element={!admin ? <Navigate replace to="/dashboard" /> :
+          hash === "#curriculum" && superAdmin ? <Navigate replace to="/admin/lessons" /> : <AdminDashboard />} />
+        {(["accounts", "requests", "lessons", "challenges", "submissions"] as const).map(view =>
+          <Route key={view} path={"/admin/" + (view === "requests" ? "role-requests" : view)}
+            element={(superAdmin || (admin && ["accounts","requests"].includes(view)))
+              ? <ManagementPage key={view} view={view}/> : <Navigate replace to="/dashboard" />} />)}
+        <Route path="/admin/submissions/:id" element={superAdmin ? <SubmissionReviewPage key={pathname}/> : <Navigate replace to="/dashboard" />} />
+        <Route path="/" element={["#continue", "#curriculum", "#learning-paths"].includes(hash) ? <Navigate replace to={"/my-learning" + hash} /> : <LandingPage />} />
         <Route path="/learn/:slug" element={<TrackPage student={user?.role === "Student"} ready={sessionReady} token={accessToken} />} />
         <Route path="/leaderboard" element={<OverallLeaderboard ready={sessionReady} role={user?.role} viewerId={user?.id} />} />
         <Route path="*" element={<Navigate replace to="/" />} />
-      </Routes></RouteContent>
+      </Routes></Suspense></RouteContent>
+  );
+  return (
+    <div className="app-shell">
+      <SkillMap />
+      {!sessionReady ? <main className="page-content"><Skeleton label="Restoring session" /></main> :
+        user && accessToken ? <DashboardLayout key={user.id + user.role} user={user} token={accessToken} logout={logout}>{content}</DashboardLayout> :
+        <PublicLayout>{content}</PublicLayout>}
       {notice && (
         <div className="toast" role="status">
           {notice}
@@ -351,15 +267,6 @@ function App() {
           onDismiss={dismissCelebration}
         />
       )}
-      <footer className="footer">
-        <span>© 2026 CodeIT Learning</span>
-        <span>
-          Built for curious minds <Sparkles size={14} />
-        </span>
-        <a href="#help">
-          Help center <CircleHelp size={14} />
-        </a>
-      </footer>
     </div>
   );
 }
@@ -404,6 +311,10 @@ function CompletionPopup({
             ? `You leveled up after completing ${celebration.title}.`
             : "Great work. Your learning progress just grew."}
         </span>
+        {celebration.unlockedTitle && <button className="unlock-action" onClick={() => {
+          onDismiss();
+          openTitleSelector();
+        }}>Change title</button>}
       </span>
       <span className="completion-popup-reward">
         <Sparkles size={15} />+{celebration.points} EXP
@@ -582,7 +493,7 @@ function AuthPage({
         result.accessToken,
       );
       navigate(
-        returnTo ?? (["Admin", "Super Admin"].includes(result.user.role) ? "/admin" : "/my-learning"),
+        returnTo ?? home(result.user.role),
       );
     } catch {
       setFormError(
@@ -630,1567 +541,6 @@ function AuthPage({
   );
 }
 
-type ProfileData = {
-  summary?: { level: number; completedLessonCount: number; completedChallengeCount: number };
-  id: string;
-  displayName: string;
-  bio: string;
-  role: string;
-  email?: string;
-};
-
-function ProfilePage({
-  user,
-  token,
-  onUpdated,
-  setNotice,
-}: {
-  user: User | null;
-  token: string | null;
-  onUpdated: (user: User) => void;
-  setNotice: (message: string) => void;
-}) {
-  const { id } = useParams();
-  const ownProfile = !id;
-  const [attempt, retry] = useState(0);
-  const [progressFailed, setProgressFailed] = useState(false);
-  const [profile, setProfile] = useState<ProfileData | null>(null);
-  const [displayName, setDisplayName] = useState("");
-  const [bio, setBio] = useState("");
-  const [level, setLevel] = useState<{
-    level: number;
-    totalPoints: number;
-    levelProgressPercent: number;
-    expToNextLevel: number;
-    total: number;
-    completedChallengeCount: number;
-  } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!token) return;
-    let active = true;
-    setError("");
-    setProgressFailed(false);
-    void Promise.all([
-      apiFetch(ownProfile ? "/me" : `/profiles/${encodeURIComponent(id!)}`),
-      ownProfile && user?.role === "Student"
-        ? apiFetch("/me/progress").catch(() => null)
-        : Promise.resolve(null),
-    ])
-      .then(async ([response, progressResponse]) => {
-        if (!response.ok)
-          throw new Error(
-            response.status === 404
-              ? "This profile could not be found."
-              : "Could not load this profile.",
-          );
-        const result = (await response.json()) as ProfileData;
-        if (!active) return;
-        setProfile(result);
-        setDisplayName(result.displayName);
-        setBio(result.bio ?? "");
-        if (progressResponse?.ok) {
-          const progress = await progressResponse.json();
-          if (active) setLevel(progress);
-        } else if (ownProfile && result.role === "Student") setProgressFailed(true);
-      })
-      .catch((reason: unknown) => {
-        if (active)
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "Could not load profile.",
-          );
-      });
-    return () => {
-      active = false;
-    };
-  }, [token, id, ownProfile, user?.role, attempt]);
-
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const response = await apiFetch("/me/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ displayName, bio }),
-      });
-      const result = await response.json();
-      if (!response.ok)
-        throw new Error(
-          Array.isArray(result.message)
-            ? result.message.join(" ")
-            : result.message || "Could not save your profile.",
-        );
-      const updated = result as ProfileData;
-      setProfile((current) => (current ? { ...current, ...updated } : updated));
-      if (user) onUpdated({ ...user, displayName: updated.displayName });
-      setNotice("Profile saved.");
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Could not save your profile.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!token)
-    return (
-      <main className="auth-wrap">
-        <div className="auth-card">
-          <h1>Sign in to view profiles</h1>
-          <Link className="button button-primary" to="/login">
-            Sign in <ArrowRight size={16} />
-          </Link>
-        </div>
-      </main>
-    );
-  if (error && !profile)
-    return (
-      <main className="profile-page">
-        <p className="profile-error" role="alert">
-          {error}
-        </p>
-        <button className="text-button" onClick={() => retry(n => n + 1)}>Try again</button>
-        <Link to="/classrooms" className="text-button">
-          Back to classrooms
-        </Link>
-      </main>
-    );
-  if (!profile)
-    return (
-      <main className="profile-page">
-        <Skeleton label="Loading profile…" />
-      </main>
-    );
-  const student = profile.role === "Student";
-  const summary = ownProfile && level ? { level: level.level, completedLessonCount: level.total, completedChallengeCount: level.completedChallengeCount } : profile.summary;
-  const editable = ownProfile && ["Student", "Teacher"].includes(profile.role);
-  return (
-    <main className="profile-page">
-      <section className="panel profile-card">
-        <div className="profile-heading">
-          <span className="profile-avatar">
-            {profile.displayName.slice(0, 1).toUpperCase()}
-          </span>
-          <div>
-            {(!student || summary) && <p className="eyebrow">{student && summary ? titleForLevel(summary.level) : profile.role.toUpperCase() + " PROFILE"}</p>}
-            <h1>{profile.displayName}</h1>
-            {student ? summary && <strong className="student-profile-level">Level {summary.level}</strong> : <span className="profile-role">{profile.role}</span>}
-          </div>
-        </div>
-        {student && summary && <dl className="profile-totals">
-          <div><dt>Lessons completed</dt><dd>{summary.completedLessonCount}</dd></div>
-          <div><dt>Challenges completed</dt><dd>{summary.completedChallengeCount}</dd></div>
-        </dl>}
-        {student && ownProfile && level && <label className="path-meter profile-exp">
-          <span>{level.totalPoints} total EXP · {level.expToNextLevel} EXP to next level</span>
-          <progress max={100} value={level.levelProgressPercent} aria-label="Progress to next level"/>
-        </label>}
-        {progressFailed && <p role="status">Progress could not load. <button className="text-button" onClick={() => retry(n => n + 1)}>Retry</button></p>}
-        {editable ? (
-          <form className="profile-form" onSubmit={save}>
-            <label>
-              Display name
-              <input
-                required
-                minLength={2}
-                maxLength={80}
-                value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
-              />
-            </label>
-            <label>
-              About me{" "}
-              <textarea
-                maxLength={500}
-                rows={5}
-                value={bio}
-                onChange={(event) => setBio(event.target.value)}
-                placeholder="Share a little about your learning journey."
-              />
-              <small>{bio.length}/500 characters</small>
-            </label>
-            {error && (
-              <p className="profile-error" role="alert">
-                {error}
-              </p>
-            )}
-            <button
-              className="button button-primary"
-              disabled={busy || displayName.trim().length < 2}
-            >
-              {busy ? "Saving…" : "Save profile"}
-            </button>
-          </form>
-        ) : (
-          <p className="profile-bio">
-            {profile.bio || "This learner has not added a bio yet."}
-          </p>
-        )}
-        {ownProfile && user && (
-          <p className="profile-private-note">
-            Your email address is private and is not shown on your public
-            profile.
-          </p>
-        )}
-      </section>
-    </main>
-  );
-}
-
-function Dashboard({
-  user,
-  accessToken,
-  setNotice,
-}: {
-  user: User | null;
-  accessToken: string | null;
-  setNotice: (message: string) => void;
-}) {
-  const student = user?.role === "Student";
-  const state = useLearningPath(accessToken, student);
-  const challenges = useChallengeCatalog(accessToken, student);
-  const { hash } = useLocation();
-  useEffect(() => {
-    if (hash === "#continue" || hash === "#learning-paths") {
-      document.getElementById(hash.slice(1))?.scrollIntoView();
-    }
-  }, [hash]);
-  const { total: completedCount = 0, completedChallengeCount = 0, availableLessonCount = 0,
-    availableChallengeCount = 0, totalPoints = 0, level = null, levelProgressPercent: levelProgress = 0 } = state.progress.data ?? {};
-  const completedActivities =
-    Math.min(completedCount, availableLessonCount) +
-    Math.min(completedChallengeCount, availableChallengeCount);
-  const availableActivities = availableLessonCount + availableChallengeCount;
-  const overallProgress = availableActivities
-    ? Math.round((completedActivities / availableActivities) * 100)
-    : 0;
-  return (
-    <main id="overview" className="page-content">
-      <div className="welcome-row workspace-heading">
-        <div>
-          <h1>
-            {user
-              ? `Good to see you, ${user.displayName.split(" ")[0]}.`
-              : "Learn programming by building step by step."}
-          </h1>
-          <p className="welcome-subtitle">
-            Continue with lessons and coding practice in Java, Python, and C#.
-          </p>
-        </div>
-      </div>
-      {student && accessToken && <WeeklyPractice token={accessToken}
-        modules={state.catalog.data && state.modules}
-        completed={state.completed}
-        challenges={challenges.data}
-      />}
-      <section id="continue" className="continue-card">
-        <div className="continue-copy">
-          <div className="lesson-meta">
-            <span className="lesson-tag">
-              <span className="live-dot" /> CONTINUE LEARNING
-            </span>
-          </div>
-          <h2>
-            Choose your next lesson
-          </h2>
-          <p>Open your curriculum and continue with an available lesson.</p>
-          {state.progress.data && <div className="lesson-progress">
-            <span>
-              OVERALL PROGRESS · {completedActivities}/{availableActivities}{" "}
-              ACTIVITIES
-            </span>
-            <div>
-              <i style={{ width: `${overallProgress}%` }} />
-            </div>
-            <b>{overallProgress}%</b>
-          </div>}
-          <button
-            className="button button-light"
-            onClick={() =>
-              accessToken
-                ? document
-                    .getElementById("curriculum")
-                    ?.scrollIntoView({ behavior: "smooth" })
-                : setNotice("Sign in to see your learning content.")
-            }
-          >
-            Continue learning <ArrowRight size={16} />
-          </button>
-        </div>
-        <div className="mission-emblem" aria-hidden="true">
-          <span><Braces /></span>
-        </div>
-      </section>
-      {user?.role === "Student" && level !== null && (
-        <section className="student-level-card panel">
-          <div>
-            <p className="eyebrow">YOUR LEARNING PROGRESS</p>
-            <strong>Level {level}</strong>
-            <span className="level-title"><Trophy size={14} />{titleForLevel(level)}</span>
-            <span>{levelProgress} / 100 EXP to next level</span>
-          </div>
-          <div className="level-progress-track">
-            <i style={{ width: `${levelProgress}%` }} />
-          </div>
-          <Link to="/profile" className="text-button">
-            View profile <ArrowRight size={15} />
-          </Link>
-        </section>
-      )}
-      {state.progress.data && <section id="practice" className="stats-grid">
-        <Stat
-          icon={<Trophy />}
-          label="POINTS EARNED"
-          value={String(totalPoints)}
-          detail="Across lessons, challenges, and quizzes"
-          color="gold"
-        />
-        <Stat
-          icon={<BookOpen />}
-          label="LESSONS DONE"
-          value={String(completedCount)}
-          detail="Every concept counts"
-          color="blue"
-        />
-        <Stat
-          icon={<Code2 />}
-          label="CHALLENGES DONE"
-          value={`${completedChallengeCount}/${availableChallengeCount}`}
-          detail="Problems solved"
-          color="green"
-        />
-      </section>}
-      <section className="lower-grid">
-        <div className="panel" id="classroom">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">KEEP THE MOMENTUM</p>
-              <h2>Your learning path</h2>
-            </div>
-            <button
-              className="text-button"
-              onClick={() =>
-                document
-                  .getElementById("curriculum")
-                  ?.scrollIntoView({ behavior: "smooth" })
-              }
-            >
-              View all <ArrowRight size={15} />
-            </button>
-          </div>
-          {accessToken && <LearningFeedback state={state} student={student}/>}
-          <div className="dashboard-paths" id="learning-paths">{(!accessToken || state.catalog.data) && tracks.map(track => {
-            const path = languagePath(state.modules, track.slug, state.completed);
-            const action = !state.completed || !path.total ? "Explore" : path.finished ? "Review" : path.count ? "Continue" : "Start";
-            return <DashboardTrack
-              key={track.slug}
-              track={track}
-              to={"/learn/" + track.slug}
-              action={action}
-              progress={state.completed && path.total > 0 ? { count: path.count, total: path.total } : undefined}
-              emptyMessage={state.catalog.data && !path.total ? "No lessons yet" : undefined}
-            />;
-          })}</div>
-        </div>
-        <div className="side-stack">
-          <ChallengeProgressPanel catalog={challenges} student={student} />
-          <div className="panel classroom-prompt">
-            <span className="classroom-symbol">
-              <GraduationCap size={18} />
-            </span>
-            <div>
-              <strong>Learning with a class?</strong>
-              <p>Join with a teacher’s code or manage your class.</p>
-            </div>
-            <Link aria-label="Open classrooms" to="/classrooms">
-              <ArrowRight size={17} />
-            </Link>
-          </div>
-        </div>
-      </section>
-      {accessToken && <LearningCatalog modules={state.modules} completed={state.completed} />}
-      <section className="bottom-note">
-        <div className="note-icon">
-          <ShieldCheck size={17} />
-        </div>
-        <span>
-          <strong>Your progress belongs to you.</strong> It saves as you learn,
-          and your answers stay private.
-        </span>
-        <span className="note-decoration">
-          <Users size={16} />
-        </span>
-      </section>
-    </main>
-  );
-}
-
-type AdminSummary = {
-  students: number;
-  teachers: number;
-  publishedLessons?: number;
-  publishedChallenges?: number;
-};
-type AdminAccount = {
-  id: string;
-  displayName: string;
-  email: string;
-  roleName: string;
-  status: string;
-  createdAt: string;
-};
-type AdminLesson = {
-  id: string;
-  title: string;
-  sequence: number;
-  status: string;
-  moduleTitle: string;
-  publishedVersion: number | null;
-};
-type AdminChallenge = {
-  id: string;
-  language: string;
-  title: string;
-  difficulty: string;
-  sequence: number;
-  status: string;
-};
-type AdminSubmission = {
-  id: string;
-  title: string;
-  description: string;
-  status: string;
-  fileName: string;
-  fileSize: number;
-  rejectionReason: string | null;
-  createdAt: string;
-  moduleId: string;
-  moduleTitle: string;
-  teacherId: string;
-  teacherName: string;
-  teacherEmail: string;
-};
-type AdminPageResult<T> = {
-  data: T[];
-  page: number;
-  limit: number;
-  total: number;
-};
-const ADMIN_PAGE_SIZE = 10;
-
-async function getAdminData<T>(path: string): Promise<T> {
-  const response = await apiFetch(path);
-  if (!response.ok)
-    throw new Error("Could not load the administrator dashboard.");
-  return response.json() as Promise<T>;
-}
-
-function adminListPath(path: string, page: number, search = "", role?: string) {
-  const params = new URLSearchParams({
-    page: String(page),
-    limit: String(ADMIN_PAGE_SIZE),
-  });
-  if (search.trim()) params.set("search", search.trim());
-  if (role) params.set("role", role);
-  return `${path}?${params.toString()}`;
-}
-
-function AdminPage({
-  ready,
-  user,
-  token,
-  setNotice,
-}: {
-  ready: boolean;
-  user: User | null;
-  token: string | null;
-  setNotice: (message: string) => void;
-}) {
-  const superAdmin = user?.role === "Super Admin";
-  const [summary, setSummary] = useState<AdminSummary | null>(null);
-  const [accounts, setAccounts] =
-    useState<AdminPageResult<AdminAccount> | null>(null);
-  const [lessons, setLessons] = useState<AdminPageResult<AdminLesson> | null>(
-    null,
-  );
-  const [challenges, setChallenges] =
-    useState<AdminPageResult<AdminChallenge> | null>(null);
-  const [submissions, setSubmissions] =
-    useState<AdminPageResult<AdminSubmission> | null>(null);
-  const [roleDrafts, setRoleDrafts] = useState<Record<string, string>>({});
-  const [roleBusy, setRoleBusy] = useState<string | null>(null);
-  const [statusBusy, setStatusBusy] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const { hash } = useLocation();
-  useEffect(() => {
-    if (loaded && hash === "#curriculum") document.getElementById("curriculum")?.scrollIntoView();
-  }, [hash, loaded]);
-  const [error, setError] = useState("");
-  const [accountPage, setAccountPage] = useState(1);
-  const [accountRole, setAccountRole] = useState("all");
-  const [accountDraft, setAccountDraft] = useState("");
-  const [accountSearch, setAccountSearch] = useState("");
-  const [accountsBusy, setAccountsBusy] = useState(false);
-  const [selectedLessons, setSelectedLessons] = useState<string[]>([]);
-  const [pendingLesson, setPendingLesson] = useState<AdminLesson | null>(null);
-  const [lessonPage, setLessonPage] = useState(1);
-  const [lessonDraft, setLessonDraft] = useState("");
-  const [lessonSearch, setLessonSearch] = useState("");
-  const [lessonStatus, setLessonStatus] = useState("all");
-  const [lessonLanguage, setLessonLanguage] = useState("all");
-  const [lessonsBusy, setLessonsBusy] = useState(false);
-  const [challengePage, setChallengePage] = useState(1);
-  const [challengeDraft, setChallengeDraft] = useState("");
-  const [challengeSearch, setChallengeSearch] = useState("");
-  const [challengeLanguage, setChallengeLanguage] = useState("all");
-  const [challengesBusy, setChallengesBusy] = useState(false);
-  const [submissionPage, setSubmissionPage] = useState(1);
-  const [submissionStatus, setSubmissionStatus] = useState("pending");
-  const [submissionDraft, setSubmissionDraft] = useState("");
-  const [submissionSearch, setSubmissionSearch] = useState("");
-  const [submissionsBusy, setSubmissionsBusy] = useState(false);
-  const [reviewing, setReviewing] = useState<AdminSubmission | null>(null);
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [reviewBusy, setReviewBusy] = useState(false);
-  const [rejectionReason, setRejectionReason] = useState("");
-
-  useEffect(() => {
-    if (!token || !["Admin", "Super Admin"].includes(user?.role ?? "")) return;
-    let active = true;
-    void Promise.all([
-      getAdminData<AdminSummary>("/admin/dashboard"),
-      getAdminData<AdminPageResult<AdminAccount>>(
-        adminListPath("/admin/users", 1, "", "all"),
-      ),
-      superAdmin ? getAdminData<AdminPageResult<AdminLesson>>(
-        adminListPath("/admin/dashboard/lessons", 1),
-      ) : null,
-      superAdmin ? getAdminData<AdminPageResult<AdminChallenge>>(
-        adminListPath("/admin/dashboard/challenges", 1),
-      ) : null,
-      superAdmin ? getAdminData<AdminPageResult<AdminSubmission>>(
-        "/admin/dashboard/submissions?page=1&limit=25&status=pending",
-      ) : null,
-    ])
-      .then(
-        ([
-          nextSummary,
-          nextAccounts,
-          nextLessons,
-          nextChallenges,
-          nextSubmissions,
-        ]) => {
-          if (!active) return;
-          setSummary(nextSummary);
-          setAccounts(nextAccounts);
-          setLessons(nextLessons);
-          setChallenges(nextChallenges);
-          setSubmissions(nextSubmissions);
-        },
-      )
-      .catch((reason: unknown) => {
-        if (active)
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "Could not load dashboard data.",
-          );
-      })
-      .finally(() => {
-        if (active) setLoaded(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [token, user?.role, superAdmin]);
-  useEffect(
-    () => () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-    },
-    [previewUrl],
-  );
-
-  async function loadAccounts(page: number, role: string, search: string) {
-    setAccountsBusy(true);
-    setError("");
-    try {
-      const result = await getAdminData<AdminPageResult<AdminAccount>>(
-        adminListPath("/admin/users", page, search, role),
-      );
-      setAccounts(result);
-      setAccountPage(result.page);
-    } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Could not load accounts.",
-      );
-    } finally {
-      setAccountsBusy(false);
-    }
-  }
-  async function updateAccountStatus(account: AdminAccount) {
-    const status = account.status === "active" ? "inactive" : "active";
-    setStatusBusy(account.id);
-    setError("");
-    try {
-      const response = await apiFetch(`/admin/users/${account.id}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok)
-        throw new Error(result.message || "Could not update this account status.");
-      setAccounts((current) =>
-        current && {
-          ...current,
-          data: current.data.map((row) =>
-            row.id === account.id ? { ...row, status } : row,
-          ),
-        },
-      );
-      setNotice(`${account.displayName}'s account is now ${status}.`);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not update this account status.");
-    } finally {
-      setStatusBusy(null);
-    }
-  }
-
-  async function updateAccountRole(account: AdminAccount) {
-    const roleName = roleDrafts[account.id] ?? account.roleName;
-    if (
-      ["Admin", "Super Admin"].includes(account.roleName) ||
-      roleName === account.roleName
-    )
-      return;
-    setRoleBusy(account.id);
-    setError("");
-    try {
-      const response = await apiFetch(`/admin/users/${account.id}/role`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: roleName }),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok)
-        throw new Error(
-          Array.isArray(result.message)
-            ? result.message.join(" ")
-            : result.message || "Could not update this account role.",
-        );
-      setAccounts((current) =>
-        current
-          ? {
-              ...current,
-              data: current.data.map((row) =>
-                row.id === account.id ? { ...row, roleName } : row,
-              ),
-            }
-          : current,
-      );
-      setRoleDrafts((current) => {
-        const next = { ...current };
-        delete next[account.id];
-        return next;
-      });
-      try {
-        setSummary(await getAdminData<AdminSummary>("/admin/dashboard"));
-      } catch {
-        /* The account role has already been saved; keep the current totals until the next dashboard refresh. */
-      }
-      setNotice(`${account.displayName} is now a ${roleName}.`);
-    } catch (reason) {
-      setRoleDrafts((current) => ({
-        ...current,
-        [account.id]: account.roleName,
-      }));
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Could not update this account role.",
-      );
-    } finally {
-      setRoleBusy(null);
-    }
-  }
-  async function loadLessons(
-    page: number,
-    search: string,
-    status = lessonStatus,
-    language = lessonLanguage,
-  ) {
-    setLessonsBusy(true);
-    setError("");
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(ADMIN_PAGE_SIZE),
-        status,
-        language,
-      });
-      if (search.trim()) params.set("search", search.trim());
-      const result = await getAdminData<AdminPageResult<AdminLesson>>(
-        `/admin/dashboard/lessons?${params.toString()}`,
-      );
-      setSelectedLessons([]);
-      setLessons(result);
-      setLessonPage(result.page);
-    } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Could not load lessons.",
-      );
-    } finally {
-      setLessonsBusy(false);
-    }
-  }
-  async function unpublishLesson(lesson: AdminLesson) {
-    setPendingLesson(null);
-    setLessonsBusy(true);
-    setError("");
-    try {
-      const response = await apiFetch(`/admin/lessons/${lesson.id}/unpublish`, {
-        method: "PATCH",
-      });
-      const result = (await response.json()) as { message?: string };
-      if (!response.ok)
-        throw new Error(result.message || "Could not unpublish this lesson.");
-      await Promise.all([
-        loadLessons(lessonPage, lessonSearch),
-        getAdminData<AdminSummary>("/admin/dashboard").then(setSummary),
-      ]);
-      setNotice("Lesson unpublished. Student completion history was retained.");
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Could not unpublish this lesson.",
-      );
-    } finally {
-      setLessonsBusy(false);
-    }
-  }
-  async function republishLesson(lesson: AdminLesson) {
-    setLessonsBusy(true);
-    setError("");
-    try {
-      const response = await apiFetch(`/admin/lessons/${lesson.id}/republish`, {
-        method: "PATCH",
-      });
-      const result = (await response.json()) as { message?: string };
-      if (!response.ok)
-        throw new Error(result.message || "Could not republish this lesson.");
-      await Promise.all([
-        loadLessons(lessonPage, lessonSearch),
-        getAdminData<AdminSummary>("/admin/dashboard").then(setSummary),
-      ]);
-      setNotice("Lesson republished and available to students.");
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Could not republish this lesson.",
-      );
-    } finally {
-      setLessonsBusy(false);
-    }
-  }
-  async function loadChallenges(
-    page: number,
-    search: string,
-    language = challengeLanguage,
-  ) {
-    setChallengesBusy(true);
-    setError("");
-    try {
-      const result = await getAdminData<AdminPageResult<AdminChallenge>>(
-        `/admin/dashboard/challenges?${new URLSearchParams({ page: String(page), limit: String(ADMIN_PAGE_SIZE), search: search.trim(), language }).toString()}`,
-      );
-      setChallenges(result);
-      setChallengePage(result.page);
-    } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Could not load challenges.",
-      );
-    } finally {
-      setChallengesBusy(false);
-    }
-  }
-  async function loadSubmissions(page: number, status: string, search: string) {
-    setSubmissionsBusy(true);
-    setError("");
-    try {
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: String(ADMIN_PAGE_SIZE),
-        status,
-      });
-      if (search.trim()) params.set("search", search.trim());
-      const result = await getAdminData<AdminPageResult<AdminSubmission>>(
-        `/admin/dashboard/submissions?${params.toString()}`,
-      );
-      setSubmissions(result);
-      setSubmissionPage(result.page);
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Could not load lesson submissions.",
-      );
-    } finally {
-      setSubmissionsBusy(false);
-    }
-  }
-  async function openSubmission(submission: AdminSubmission) {
-    setReviewing(submission);
-    setRejectionReason("");
-    setPreviewUrl("");
-    try {
-      const response = await apiFetch(
-        `/admin/dashboard/submissions/${submission.id}/file`,
-      );
-      if (!response.ok) throw new Error("Could not open the uploaded PDF.");
-      setPreviewUrl(URL.createObjectURL(await response.blob()));
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Could not open the uploaded PDF.",
-      );
-    }
-  }
-  async function decideSubmission(decision: "approve" | "reject") {
-    if (
-      !reviewing ||
-      (decision === "reject" && rejectionReason.trim().length < 5)
-    )
-      return;
-    setReviewBusy(true);
-    setError("");
-    try {
-      const response = await apiFetch(
-        `/admin/dashboard/submissions/${reviewing.id}/${decision}`,
-        {
-          method: "POST",
-          headers:
-            decision === "reject"
-              ? { "Content-Type": "application/json" }
-              : undefined,
-          body:
-            decision === "reject"
-              ? JSON.stringify({ reason: rejectionReason })
-              : undefined,
-        },
-      );
-      const body = (await response.json()) as { message?: string };
-      if (!response.ok)
-        throw new Error(
-          body.message ?? `Could not ${decision} this submission.`,
-        );
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewUrl("");
-      setReviewing(null);
-      setRejectionReason("");
-      await loadSubmissions(submissionPage, submissionStatus, submissionSearch);
-      if (decision === "approve") {
-        const [nextSummary, nextLessons] = await Promise.all([
-          getAdminData<AdminSummary>("/admin/dashboard"),
-          getAdminData<AdminPageResult<AdminLesson>>(
-            adminListPath("/admin/dashboard/lessons", lessonPage, lessonSearch),
-          ),
-        ]);
-        setSummary(nextSummary);
-        setLessons(nextLessons);
-      }
-      setNotice(
-        decision === "approve"
-          ? "Lesson approved and published in the selected module."
-          : "Lesson rejected. The teacher can see your feedback.",
-      );
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : `Could not ${decision} this submission.`,
-      );
-    } finally {
-      setReviewBusy(false);
-    }
-  }
-  function accountSearchSubmit(event: FormEvent) {
-    event.preventDefault();
-    setAccountSearch(accountDraft);
-    void loadAccounts(1, accountRole, accountDraft);
-  }
-  function lessonSearchSubmit(event: FormEvent) {
-    event.preventDefault();
-    setLessonSearch(lessonDraft);
-    void loadLessons(1, lessonDraft, lessonStatus, lessonLanguage);
-  }
-  function challengeSearchSubmit(event: FormEvent) {
-    event.preventDefault();
-    setChallengeSearch(challengeDraft);
-    void loadChallenges(1, challengeDraft, challengeLanguage);
-  }
-  function submissionSearchSubmit(event: FormEvent) {
-    event.preventDefault();
-    setSubmissionSearch(submissionDraft);
-    void loadSubmissions(1, submissionStatus, submissionDraft);
-  }
-
-  if (!ready)
-    return (
-      <main className="admin-page">
-        <div className="panel admin-message">Loading your account…</div>
-      </main>
-    );
-  if (!user)
-    return (
-      <main className="admin-page">
-        <div className="panel admin-message">
-          <h1>Admin sign-in required</h1>
-          <p>
-            Sign in with an Admin or Super Admin account to view this dashboard.
-          </p>
-          <Link className="button button-primary" to="/login">
-            Sign in <ArrowRight size={15} />
-          </Link>
-        </div>
-      </main>
-    );
-  if (!["Admin", "Super Admin"].includes(user.role))
-    return <Navigate to="/" replace />;
-  if (!loaded)
-    return (
-      <main className="admin-page">
-        <div className="panel admin-message">
-          Loading administrator dashboard…
-        </div>
-      </main>
-    );
-
-  return (
-    <main className="admin-page">
-      <div className="admin-heading workspace-heading">
-        <div>
-          <h1>{superAdmin ? "Super Admin dashboard" : "Account management"}</h1>
-          <p className="welcome-subtitle">
-            {superAdmin
-              ? "Manage accounts, review lesson submissions, and oversee published curriculum."
-              : "Manage student and teacher roles and account access."}
-          </p>
-        </div>
-        <ShieldCheck size={28} />
-      </div>
-      {error && (
-        <div className="admin-error" role="alert">
-          {error}
-          <button
-            onClick={() => setNotice(error)}
-            aria-label="Show dashboard error"
-          >
-            Details
-          </button>
-        </div>
-      )}
-      <section className={superAdmin ? "admin-stats" : "admin-stats account-stats"} aria-label={superAdmin ? "Platform totals" : "Account totals"}>
-        <Stat
-          icon={<Users />}
-          label="REGISTERED STUDENTS"
-          value={(summary?.students ?? 0).toLocaleString()}
-          detail="All account statuses"
-          color="blue"
-        />
-        <Stat
-          icon={<GraduationCap />}
-          label="REGISTERED TEACHERS"
-          value={(summary?.teachers ?? 0).toLocaleString()}
-          detail="All account statuses"
-          color="green"
-        />
-        {superAdmin && <><Stat
-          icon={<BookOpen />}
-          label="PUBLISHED LESSONS"
-          value={(summary?.publishedLessons ?? 0).toLocaleString()}
-          detail="With a published version"
-          color="gold"
-        />
-        <Stat
-          icon={<Code2 />}
-          label="PUBLISHED CHALLENGES"
-          value={(summary?.publishedChallenges ?? 0).toLocaleString()}
-          detail="Available to learners"
-          color="orange"
-        /></>}
-      </section>
-
-      {superAdmin && <section className="panel admin-list-panel">
-        <div className="admin-section-heading">
-          <div>
-            <p className="eyebrow">TEACHER PROPOSALS</p>
-            <h2>
-              Lesson submissions <small>{submissions?.total ?? 0}</small>
-            </h2>
-          </div>
-          <form className="admin-filters" onSubmit={submissionSearchSubmit}>
-            <label className="admin-search">
-              <Search size={15} />
-              <input
-                value={submissionDraft}
-                onChange={(event) => setSubmissionDraft(event.target.value)}
-                placeholder="Search title or teacher"
-                aria-label="Search lesson submissions"
-              />
-            </label>
-            <select
-              value={submissionStatus}
-              aria-label="Filter lesson submissions"
-              onChange={(event) => {
-                const status = event.target.value;
-                setSubmissionStatus(status);
-                setReviewing(null);
-                setPreviewUrl("");
-                void loadSubmissions(1, status, submissionSearch);
-              }}
-            >
-              <option value="pending">Pending review</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-              <option value="all">All submissions</option>
-            </select>
-            <button className="button button-primary" type="submit">
-              Search
-            </button>
-          </form>
-        </div>
-        <div className="admin-table-wrap">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Lesson</th>
-                <th>Teacher</th>
-                <th>Module</th>
-                <th>Submitted</th>
-                <th>Status</th>
-                <th>Review</th>
-              </tr>
-            </thead>
-            <tbody>
-              {submissions?.data.map((submission) => (
-                <tr key={submission.id}>
-                  <td>{submission.title}</td>
-                  <td>
-                    {submission.teacherName}
-                    <small className="admin-cell-subtitle">
-                      {submission.teacherEmail}
-                    </small>
-                  </td>
-                  <td>{submission.moduleTitle}</td>
-                  <td>{new Date(submission.createdAt).toLocaleDateString()}</td>
-                  <td>
-                    <span
-                      className={`admin-status status-${submission.status}`}
-                    >
-                      {submission.status}
-                    </span>
-                  </td>
-                  <td>
-                    <button
-                      className="admin-table-action"
-                      onClick={() => void openSubmission(submission)}
-                    >
-                      {submission.status === "pending"
-                        ? "Review PDF"
-                        : "View PDF"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!submissionsBusy && !submissions?.data.length && (
-            <p className="admin-empty">No lesson submissions in this view.</p>
-          )}
-          {submissionsBusy && (
-            <p className="admin-empty">Loading lesson submissions…</p>
-          )}
-        </div>
-        <AdminPager
-          page={submissionPage}
-          limit={submissions?.limit ?? ADMIN_PAGE_SIZE}
-          total={submissions?.total ?? 0}
-          busy={submissionsBusy}
-          onPage={(page) =>
-            void loadSubmissions(page, submissionStatus, submissionSearch)
-          }
-        />
-        {reviewing && (
-          <div className="submission-review">
-            <div className="submission-review-copy">
-              <div>
-                <p className="eyebrow">
-                  LESSON PROPOSAL · {reviewing.status.toUpperCase()}
-                </p>
-                <h3>{reviewing.title}</h3>
-                <p>
-                  By {reviewing.teacherName} · {reviewing.moduleTitle}
-                </p>
-                <p>{reviewing.description}</p>
-                <small>
-                  {reviewing.fileName} ·{" "}
-                  {(reviewing.fileSize / 1024 / 1024).toFixed(2)} MiB
-                </small>
-              </div>
-              <button
-                className="text-button"
-                onClick={() => {
-                  setReviewing(null);
-                  setPreviewUrl("");
-                }}
-              >
-                Close
-              </button>
-            </div>
-            {previewUrl ? (
-              <iframe
-                className="submission-pdf-preview"
-                src={previewUrl}
-                title={`PDF preview for ${reviewing.title}`}
-              />
-            ) : (
-              <p className="admin-empty">Loading PDF preview…</p>
-            )}
-            {reviewing.status === "pending" && (
-              <div className="submission-review-actions">
-                <button
-                  className="button button-primary"
-                  disabled={reviewBusy}
-                  onClick={() => void decideSubmission("approve")}
-                >
-                  {reviewBusy ? "Saving…" : "Approve and publish"}
-                </button>
-                <label>
-                  Rejection reason
-                  <textarea
-                    required
-                    minLength={5}
-                    maxLength={2000}
-                    value={rejectionReason}
-                    onChange={(event) => setRejectionReason(event.target.value)}
-                    placeholder="Explain what the teacher should revise."
-                  />
-                </label>
-                <button
-                  className="button button-secondary"
-                  disabled={reviewBusy || rejectionReason.trim().length < 5}
-                  onClick={() => void decideSubmission("reject")}
-                >
-                  Reject submission
-                </button>
-              </div>
-            )}
-            {reviewing.status === "rejected" && reviewing.rejectionReason && (
-              <p className="submission-rejection-note">
-                <strong>Feedback sent to teacher:</strong>{" "}
-                {reviewing.rejectionReason}
-              </p>
-            )}
-          </div>
-        )}
-      </section>}
-
-      <section className="panel admin-list-panel">
-        <div className="admin-section-heading">
-          <div>
-            <h2>
-              {superAdmin ? "All accounts" : "Student and teacher accounts"} <small>{accounts?.total ?? 0}</small>
-            </h2>
-          </div>
-          <form className="admin-filters" onSubmit={accountSearchSubmit}>
-            <label className="admin-search">
-              <Search size={15} />
-              <input
-                value={accountDraft}
-                onChange={(event) => setAccountDraft(event.target.value)}
-                placeholder="Search name or email"
-                aria-label="Search accounts"
-              />
-            </label>
-            <select
-              value={accountRole}
-              aria-label="Filter accounts by role"
-              onChange={(event) => {
-                const role = event.target.value;
-                setAccountRole(role);
-                void loadAccounts(1, role, accountSearch);
-              }}
-            >
-              <option value="all">All roles</option>
-              <option value="Student">Students</option>
-              <option value="Teacher">Teachers</option>
-              {superAdmin && <>
-                <option value="Admin">Admins</option>
-                <option value="Super Admin">Super Admins</option>
-              </>}
-            </select>
-            <button className="button button-primary" type="submit">
-              Search
-            </button>
-          </form>
-        </div>
-        <div className="admin-table-wrap">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Registered</th>
-              </tr>
-            </thead>
-            <tbody>
-              {accounts?.data.map((account) => (
-                <tr key={account.id}>
-                  <td>{account.displayName}</td>
-                  <td>{account.email}</td>
-                  <td>
-                    {["Admin", "Super Admin"].includes(account.roleName) ? (
-                      <span
-                        className={`admin-role role-${account.roleName.toLowerCase()}`}
-                      >
-                        {account.roleName}
-                      </span>
-                    ) : (
-                      <div className="account-role-control">
-                        <select
-                          aria-label={`Role for ${account.displayName}`}
-                          value={roleDrafts[account.id] ?? account.roleName}
-                          onChange={(event) =>
-                            setRoleDrafts((current) => ({
-                              ...current,
-                              [account.id]: event.target.value,
-                            }))
-                          }
-                        >
-                          <option value="Student">Student</option>
-                          <option value="Teacher">Teacher</option>
-                        </select>
-                        <button
-                          className="admin-table-action"
-                          disabled={
-                            roleBusy !== null || statusBusy !== null ||
-                            (roleDrafts[account.id] ?? account.roleName) ===
-                              account.roleName
-                          }
-                          onClick={() => void updateAccountRole(account)}
-                        >
-                          {roleBusy === account.id ? "Saving…" : "Save"}
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                  <td>
-                    <div className="account-role-control">
-                      <span className={`admin-status status-${account.status}`}>
-                        {account.status}
-                      </span>
-                      {account.roleName !== "Super Admin" && (account.roleName !== "Admin" || superAdmin) && (
-                        <button
-                          className="admin-table-action"
-                          aria-label={`${account.status === "active" ? "Deactivate" : "Activate"} account for ${account.displayName}`}
-                          disabled={statusBusy !== null || roleBusy !== null}
-                          onClick={() => void updateAccountStatus(account)}
-                        >
-                          {statusBusy === account.id ? "Saving…" : account.status === "active" ? "Deactivate" : "Activate"}
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                  <td>{new Date(account.createdAt).toLocaleDateString()}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!accountsBusy && !accounts?.data.length && (
-            <p className="admin-empty">No accounts match this search.</p>
-          )}
-          {accountsBusy && <p className="admin-empty">Loading accounts…</p>}
-        </div>
-        <AdminPager
-          page={accountPage}
-          limit={accounts?.limit ?? ADMIN_PAGE_SIZE}
-          total={accounts?.total ?? 0}
-          busy={accountsBusy}
-          onPage={(page) => void loadAccounts(page, accountRole, accountSearch)}
-        />
-      </section>
-
-      {superAdmin && <div className="admin-content-grid">
-        <section className="panel admin-list-panel">
-          <div className="admin-section-heading">
-            <div>
-              <p className="eyebrow">LEARNING CONTENT</p>
-              <h2>
-                Lessons <small>{lessons?.total ?? 0}</small>
-              </h2>
-            </div>
-            <form
-              className="admin-filters admin-content-filter"
-              onSubmit={lessonSearchSubmit}
-            >
-              <label className="admin-search">
-                <Search size={15} />
-                <input
-                  value={lessonDraft}
-                  onChange={(event) => setLessonDraft(event.target.value)}
-                  placeholder="Search lessons"
-                  aria-label="Search lessons"
-                />
-              </label>
-              <select
-                aria-label="Filter learning content by programming language"
-                value={lessonLanguage}
-                onChange={(event) => {
-                  const language = event.target.value;
-                  setLessonLanguage(language);
-                  void loadLessons(1, lessonSearch, lessonStatus, language);
-                }}
-              >
-                <option value="all">All languages</option>
-                <option value="java">Java</option>
-                <option value="csharp">C#</option>
-                <option value="python">Python</option>
-                <option value="other">Other</option>
-              </select>
-              <select
-                aria-label="Filter lesson publication status"
-                value={lessonStatus}
-                onChange={(event) => {
-                  const status = event.target.value;
-                  setLessonStatus(status);
-                  void loadLessons(1, lessonSearch, status);
-                }}
-              >
-                <option value="all">All lessons</option>
-                <option value="published">Published</option>
-                <option value="unpublished">Unpublished</option>
-              </select>
-              <button className="button button-primary" type="submit">
-                Search
-              </button>
-            </form>
-          </div>
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>Lesson</th>
-                  <th>Module</th>
-                  <th>Version</th>
-                  <th>Lesson status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lessons?.data.map((lesson) => (
-                  <tr key={lesson.id}>
-                    <td><label className="lesson-select"><input type="checkbox" checked={selectedLessons.includes(lesson.id)}
-                        onChange={event => {
-                          const checked = event.currentTarget.checked;
-                          setSelectedLessons(current => checked ? [...current, lesson.id] : current.filter(id => id !== lesson.id));
-                        }} />{lesson.title}</label></td>
-                    <td>{lesson.moduleTitle}</td>
-                    <td>
-                      {lesson.publishedVersion
-                        ? `v${lesson.publishedVersion}`
-                        : "—"}
-                    </td>
-                    <td>
-                      <span className={`admin-status status-${lesson.status}`}>
-                        {lesson.status === "published"
-                          ? "Published"
-                          : "Unpublished"}
-                      </span>
-                    </td>
-                    <td>
-                      {lesson.status === "published" ? (
-                        <button
-                          className="admin-table-action danger-action"
-                          disabled={lessonsBusy}
-                          onClick={() => setPendingLesson(lesson)}
-                        >
-                          Unpublish
-                        </button>
-                      ) : (
-                        <button
-                          className="admin-table-action"
-                          disabled={lessonsBusy}
-                          onClick={() => void republishLesson(lesson)}
-                        >
-                          Republish
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!lessonsBusy && !lessons?.data.length && (
-              <EmptyState>No lessons found in this view. Try changing your filters.</EmptyState>
-            )}
-            {lessonsBusy && <p className="admin-empty">Loading lessons…</p>}
-          </div>
-          <ReviewSelection titles={(lessons?.data ?? []).filter(item => selectedLessons.includes(item.id)).map(item => item.title)} clear={() => setSelectedLessons([])} />
-          {pendingLesson && <UnpublishDialog title={pendingLesson.title} cancel={() => setPendingLesson(null)} confirm={() => void unpublishLesson(pendingLesson)} />}
-          <AdminPager
-            page={lessonPage}
-            limit={lessons?.limit ?? ADMIN_PAGE_SIZE}
-            total={lessons?.total ?? 0}
-            busy={lessonsBusy}
-            onPage={(page) =>
-              void loadLessons(page, lessonSearch, lessonStatus)
-            }
-          />
-        </section>
-        <section className="panel admin-list-panel">
-          <div className="admin-section-heading">
-            <div>
-              <p className="eyebrow">PRACTICE</p>
-              <h2>
-                Published challenges <small>{challenges?.total ?? 0}</small>
-              </h2>
-            </div>
-            <form
-              className="admin-filters admin-content-filter"
-              onSubmit={challengeSearchSubmit}
-            >
-              <label className="admin-search">
-                <Search size={15} />
-                <input
-                  value={challengeDraft}
-                  onChange={(event) => setChallengeDraft(event.target.value)}
-                  placeholder="Search challenges"
-                  aria-label="Search published challenges"
-                />
-              </label>
-              <select
-                aria-label="Filter published challenges by programming language"
-                value={challengeLanguage}
-                onChange={(event) => {
-                  const language = event.target.value;
-                  setChallengeLanguage(language);
-                  void loadChallenges(1, challengeSearch, language);
-                }}
-              >
-                <option value="all">All languages</option>
-                <option value="java">Java</option>
-                <option value="csharp">C#</option>
-                <option value="python">Python</option>
-              </select>
-              <button className="button button-primary" type="submit">
-                Search
-              </button>
-            </form>
-          </div>
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>Challenge</th>
-                  <th>Language</th>
-                  <th>Difficulty</th>
-                  <th>Sequence</th>
-                </tr>
-              </thead>
-              <tbody>
-                {challenges?.data.map((challenge) => (
-                  <tr key={challenge.id}>
-                    <td>{challenge.title}</td>
-                    <td>
-                      {challenge.language === "csharp"
-                        ? "C#"
-                        : challenge.language === "python"
-                          ? "Python"
-                          : "Java"}
-                    </td>
-                    <td>
-                      <span className="admin-difficulty">
-                        {challenge.difficulty}
-                      </span>
-                    </td>
-                    <td>{challenge.sequence}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!challengesBusy && !challenges?.data.length && (
-              <p className="admin-empty">No published challenges found.</p>
-            )}
-            {challengesBusy && (
-              <p className="admin-empty">Loading challenges…</p>
-            )}
-          </div>
-          <AdminPager
-            page={challengePage}
-            limit={challenges?.limit ?? ADMIN_PAGE_SIZE}
-            total={challenges?.total ?? 0}
-            busy={challengesBusy}
-            onPage={(page) => void loadChallenges(page, challengeSearch)}
-          />
-        </section>
-      </div>}
-    </main>
-  );
-}
-
-function AdminPager({
-  page,
-  limit,
-  total,
-  busy,
-  onPage,
-}: {
-  page: number;
-  limit: number;
-  total: number;
-  busy: boolean;
-  onPage: (page: number) => void;
-}) {
-  const pages = Math.max(1, Math.ceil(total / limit));
-  return (
-    <div className="admin-pager">
-      <span>
-        {total
-          ? `${(page - 1) * limit + 1}–${Math.min(page * limit, total)} of ${total}`
-          : "0 results"}
-      </span>
-      <div>
-        <button disabled={busy || page <= 1} onClick={() => onPage(page - 1)}>
-          Previous
-        </button>
-        <strong>
-          Page {page} of {pages}
-        </strong>
-        <button
-          disabled={busy || page >= pages}
-          onClick={() => onPage(page + 1)}
-        >
-          Next
-        </button>
-      </div>
-    </div>
-  );
-}
-
 type LessonDetail = {
   id: string;
   title: string;
@@ -2199,81 +549,6 @@ type LessonDetail = {
   attachment: { fileName: string; url: string } | null;
   nextLesson: { id: string; title: string } | null;
 };
-
-function LearningCatalog({ modules, completed }: { modules: CourseModule[]; completed: Set<string> | null }) {
-  const [language, setLanguage] = useState(() => {
-    const saved = sessionStorage.getItem("codeit-lesson-language");
-    return saved && ["all", "java", "csharp", "python"].includes(saved)
-      ? saved
-      : "all";
-  });
-  useEffect(() => {
-    sessionStorage.setItem("codeit-lesson-language", language);
-  }, [language]);
-  const { hash } = useLocation();
-  const available = modules.length > 0;
-  useEffect(() => {
-    if (available && hash === "#curriculum") document.getElementById("curriculum")?.scrollIntoView();
-  }, [available, hash]);
-  if (!available) return null;
-  const visibleModules = modules.filter(
-    (module) => language === "all" || module.language === language,
-  );
-  return (
-    <section id="curriculum" className="catalog-card">
-      <div className="panel-heading">
-        <div>
-          <p className="eyebrow">YOUR CURRICULUM</p>
-          <h2>Pick up a new concept</h2>
-        </div>
-        <BookOpen size={20} color="#6985e1" />
-      </div>
-      <div
-        className="catalog-language-filter"
-        role="group"
-        aria-label="Filter lessons by programming language"
-      >
-        {[
-          ["all", "All languages"],
-          ["java", "Java"],
-          ["csharp", "C#"],
-          ["python", "Python"],
-        ].map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            className={language === value ? "active" : ""}
-            onClick={() => setLanguage(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {!visibleModules.length && (
-        <EmptyState>No lessons are available for this language yet. Choose another language to explore.</EmptyState>
-      )}
-      {visibleModules.map((module) => (
-        <div className="catalog-module" key={module.id}>
-          <h3>{module.title}</h3>
-          {module.lessons.map((lesson) => (
-            <Link
-              className="catalog-lesson"
-              to={`/lessons/${lesson.id}`}
-              key={lesson.id}
-            >
-              <span>
-                <BookOpen size={16} />
-              </span>
-              <strong>{lesson.title}</strong>
-              <small>{completed?.has(lesson.id) ? "Completed" : "Lesson " + lesson.sequence}</small>
-              <ArrowRight size={16} />
-            </Link>
-          ))}
-        </div>
-      ))}
-    </section>
-  );
-}
 
 type ClassroomActivity = {
   id: string;
@@ -2715,6 +990,7 @@ function TeacherClassroomQuizzes({
       const body = await response.json();
       if (!response.ok) throw new Error(body.message || "Could not save quiz.");
       navigate(listPath);
+      refreshDashboard();
       setNotice(editingId ? "Quiz updated." : "Quiz posted to this classroom.");
     } catch (error) {
       setNotice(
@@ -3092,6 +1368,7 @@ function ClassroomQuizAttempt({
     if (!response.ok)
       throw new Error(body.message || "Could not start this quiz.");
     setAttempt(body as QuizAttempt);
+    refreshDashboard();
   }
   useEffect(() => {
     void load()
@@ -3368,6 +1645,8 @@ function ClassroomDirectoryLink({ id, name, detail }: { id: string; name: string
 function ClassroomHeader({ id, name, section, children }: {
   id: string; name: string; section: string; children?: ReactNode;
 }) {
+  const { setRoom } = useDashboard();
+  useEffect(() => { setRoom({ id, name }); }, [id, name, setRoom]);
   return (
     <>
       <Link className="back-link" to="/classrooms">← Back to classrooms</Link>
@@ -3430,7 +1709,16 @@ function ClassroomPage({
   const { pathname } = useLocation();
   const base = "/classrooms/" + classroomId;
   const [section = "people", action, edit] = pathname.split("/").filter(Boolean).slice(2);
-  const [creating, setCreating] = useState(false);
+  const [classroomParams, setClassroomParams] = useSearchParams();
+  const creating = classroomParams.get("create") === "1";
+  function setCreating(open: boolean) {
+    setClassroomParams(params => {
+      if (open) params.set("create", "1");
+      else params.delete("create");
+      return params;
+    }, { replace: true });
+  }
+  const [leaving, setLeaving] = useState(false);
   const [teacherClasses, setTeacherClasses] = useState<ClassroomSummary[]>([]);
   const [selectedClass, setSelectedClass] = useState<ClassroomDetails | null>(
     null,
@@ -3506,6 +1794,7 @@ function ClassroomPage({
       if (!response.ok)
         throw new Error(result.message || "Could not create classroom.");
       setClassName("");
+      refreshDashboard();
       navigate("/classrooms/" + result.id);
       setNotice(
         `Classroom created. Share join code ${result.joinCode} with your students.`,
@@ -3565,6 +1854,7 @@ function ClassroomPage({
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.message || "Could not update this request.");
+      refreshDashboard();
       await loadTeacher(selectedClass.id);
     } catch (error) {
       setNotice(
@@ -3595,6 +1885,7 @@ function ClassroomPage({
         throw new Error(result.message || "Could not assign this challenge.");
       setSelectedChallenge("");
       await loadTeacher(selectedClass.id);
+      refreshDashboard();
       setNotice("Challenge assigned to the classroom.");
     } catch (error) {
       setNotice(
@@ -3616,13 +1907,8 @@ function ClassroomPage({
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.message || "Could not leave this classroom.");
+      refreshDashboard();
       navigate("/classrooms", { replace: true });
-    } catch (error) {
-      setNotice(
-        error instanceof Error
-          ? error.message
-          : "Could not leave this classroom.",
-      );
     } finally {
       setBusy(false);
     }
@@ -3851,9 +2137,11 @@ function ClassroomPage({
                 <strong>{room.teacherName}</strong>
               </Link>
             </div>
-            <button className="button button-secondary" disabled={busy} onClick={() => void leaveClassroom(room.id)}>
+            <button className="button button-secondary" disabled={busy} onClick={() => setLeaving(true)}>
               Leave classroom
             </button>
+            {leaving && <ConfirmDialog title={"Leave " + room.name + "?"} detail="You will lose access to classroom materials and assignments."
+              action="leave" close={() => setLeaving(false)} confirm={() => leaveClassroom(room.id)} />}
           </section>
         )}
         {section === "materials" && <StudentClassroomLessons classroomId={room.id} setNotice={setNotice} />}
@@ -3955,14 +2243,14 @@ function TeacherLessonSubmissionPanel({
       const result = (await response.json()) as { message?: string };
       if (!response.ok)
         throw new Error(result.message ?? "Could not submit this lesson.");
-      const refresh = await apiFetch("/teacher/lesson-submissions");
-      if (refresh.ok)
-        setSubmissions((await refresh.json()) as TeacherSubmission[]);
+      const refresh = await apiFetch("/teacher/lesson-submissions").catch(() => null);
+      if (refresh?.ok) setSubmissions((await refresh.json()) as TeacherSubmission[]);
       setTitle("");
       setDescription("");
       setFile(null);
       form.reset();
-      setNotice("Lesson submitted for administrator review.");
+      refreshDashboard();
+      setNotice(refresh?.ok ? "Lesson submitted for administrator review." : "Lesson submitted. Reload to update your submission history.");
     } catch (error) {
       setNotice(
         error instanceof Error
@@ -3984,6 +2272,8 @@ function TeacherLessonSubmissionPanel({
         </div>
         <BookOpen size={21} color="#6985e1" />
       </div>
+      <Checkpoints label="submission steps completed" steps={[Boolean(moduleId && title.trim().length >= 2 && description.trim().length >= 10), Boolean(file)]} />
+      {busy && <progress aria-label="Submitting PDF" />}
       <form
         className="teacher-submission-form"
         onSubmit={(event) => void submit(event)}
@@ -4020,7 +2310,7 @@ function TeacherLessonSubmissionPanel({
           </select>
         </label>
         <label className="teacher-description-field">
-          Lesson description
+          Lesson description · {description.length}/5000
           <textarea
             required
             minLength={10}
@@ -4057,7 +2347,7 @@ function TeacherLessonSubmissionPanel({
         </div>
         {!loaded && <p className="admin-empty">Loading submissions…</p>}
         {loaded && !submissions.length && (
-          <p className="admin-empty">You haven’t submitted a lesson yet.</p>
+          <EmptyState>Choose a module and attach a PDF to submit your first lesson.</EmptyState>
         )}
         {submissions.map((submission) => (
           <article className="teacher-submission-row" key={submission.id}>
@@ -4791,27 +3081,3 @@ function ChallengePage({
     </main>
   );
 }
-function Stat({
-  icon,
-  label,
-  value,
-  detail,
-  color,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  detail: string;
-  color: string;
-}) {
-  return (
-    <div className="stat-card">
-      <div className={`stat-icon ${color}`}>{icon}</div>
-      <div className="stat-label">{label}</div>
-      <strong className="stat-value">{value}</strong>
-      <span className="stat-detail">{detail}</span>
-    </div>
-  );
-}
-
-export default App;

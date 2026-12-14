@@ -2,14 +2,15 @@ import { EmptyState, Skeleton } from "./Feedback";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "./api";
-import { titleForLevel } from "./levelTitles";
+import { TitleBadge } from "./components/TitleBadge";
+import { useDashboard } from "./dashboard/useDashboard";
 import "./leaderboard.css";
 
 type Standings = {
   page: number;
   pageSize: number;
   totalEntries: number;
-  entries: { rank: number; displayName: string; level: number; earnedPoints: number; isYou: boolean }[];
+  entries: { rank: number; displayName: string; level: number; activeTitleId: string; earnedPoints: number; isYou: boolean }[];
 };
 
 type Result = {
@@ -31,6 +32,7 @@ export function OverallLeaderboard({ ready, role, viewerId }: { ready: boolean; 
 }
 
 export function Leaderboard({ viewerId, classroomId }: { viewerId: string; classroomId?: string }) {
+  const { profile } = useDashboard();
   const [params, setParams] = useSearchParams();
   const rawPage = params.get("page");
   const page = rawPage && /^[1-9]\d*$/.test(rawPage) && Number.isSafeInteger((Number(rawPage) - 1) * 25) ? Number(rawPage) : 1;
@@ -88,12 +90,12 @@ export function Leaderboard({ viewerId, classroomId }: { viewerId: string; class
       <><p role="alert">Could not load the leaderboard.</p><button type="button" className="button button-secondary" onClick={() => setAttempt((value) => value + 1)}>Retry</button></>
     ) : standings.totalEntries === 0 ? <EmptyState>No students to rank yet.</EmptyState> : (
       <table className="leaderboard-table">
-        <thead><tr><th scope="col">Rank</th><th scope="col">Name</th><th scope="col">Title</th><th scope="col">Earned Points</th></tr></thead>
+        <thead><tr><th scope="col">Rank</th><th scope="col">Name</th><th scope="col">Title</th><th scope="col"><span className="points-prefix">Earned </span>Points</th></tr></thead>
         <tbody>{standings.entries.map((entry, index) => (
           <tr key={`${standings.page}-${index}`} data-viewer={entry.isYou || undefined}>
             <td>{entry.rank}</td>
             <th scope="row">{entry.displayName}{entry.isYou && <> <span className="leaderboard-you">You</span></>}</th>
-            <td>{titleForLevel(entry.level)}</td>
+            <td><TitleBadge id={entry.isYou ? profile.data?.titles?.activeTitleId ?? entry.activeTitleId : entry.activeTitleId} /></td>
             <td>{entry.earnedPoints.toLocaleString()}</td>
           </tr>
         ))}</tbody>

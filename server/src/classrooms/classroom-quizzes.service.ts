@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/errors';
+import { recordEarnedLevels } from '../gamification/level-titles';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { UserAccount } from '../identity/entities/user-account.entity';
@@ -168,6 +169,7 @@ export class ClassroomQuizzesService {
     const scorePercent = Math.round(correctCount / questionCount * 100);
     await manager.query('UPDATE ClassroomQuizAttempts SET submitted_at = CURRENT_TIMESTAMP(3), correct_count = ?, question_count = ?, score_percent = ? WHERE id = ?', [correctCount, questionCount, scorePercent, attemptId]);
     const reward = await manager.query('INSERT IGNORE INTO PointLedgerEntries (id,student_user_id,source_type,source_id,points_delta) VALUES (?,?,?,?,5)', [randomUUID(), studentId, 'quiz', quizId]);
+    if (reward.affectedRows) await recordEarnedLevels(manager, studentId);
     return { submitted: true, scorePercent, correctCount, questionCount, pointsAwarded: Number(reward.affectedRows ?? 0) === 1 ? 5 : 0 };
   }
 

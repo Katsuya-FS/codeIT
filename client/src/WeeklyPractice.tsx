@@ -1,7 +1,6 @@
 import { Skeleton } from "./Feedback";
-import { ArrowRight, Check } from "lucide-react";
-import { useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Check } from "lucide-react";
+import { useEffect, useState } from "react";
 import { languagePath, tracks, useLearningResource, type ChallengeProgress, type CourseModule } from "./learningPath";
 import "./weekly-practice.css";
 
@@ -23,13 +22,13 @@ type Props = {
   challenges: ChallengeProgress[] | undefined;
 };
 
-const trackPicker = { to: "/my-learning#learning-paths", label: "Browse language tracks" };
+const trackPicker = { to: "/learning-paths", label: "Browse language tracks" };
 const dayInMs = 86_400_000;
 const dayFormat = new Intl.DateTimeFormat("en", { weekday: "short", timeZone: "UTC" });
 const fullDayFormat = new Intl.DateTimeFormat("en", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
 const rangeFormat = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" });
 
-function nextActivity(lastLanguage: string | null, { modules, completed, challenges }: Pick<Props, "modules" | "completed" | "challenges">) {
+export function nextActivity(lastLanguage: string | null, { modules, completed, challenges }: Pick<Props, "modules" | "completed" | "challenges">) {
   const current = tracks.find(track => track.slug === lastLanguage);
   if (!current || !modules || !completed) return trackPicker;
 
@@ -49,8 +48,9 @@ function nextActivity(lastLanguage: string | null, { modules, completed, challen
   return trackPicker;
 }
 
-export default function WeeklyPractice({ token, modules, completed, challenges }: Props) {
-  const { data, error, retry } = useLearningResource<Progress>(token, "/me/weekly-practice", true);
+export function useWeeklyPractice(token: string) {
+  const resource = useLearningResource<Progress>(token, "/me/weekly-practice", true);
+  const { data, retry } = resource;
   const endsAt = data?.endsAt;
   useEffect(() => {
     if (!endsAt) return;
@@ -66,6 +66,20 @@ export default function WeeklyPractice({ token, modules, completed, challenges }
     };
   }, [endsAt, retry]);
 
+  return resource;
+}
+
+export default function WeeklyPractice({ data, retry, error, userId }: ReturnType<typeof useWeeklyPractice> & { userId: string }) {
+  const [celebrate, setCelebrate] = useState(false);
+  useEffect(() => {
+    if (!data) return;
+    const key = "codeit.weekly." + userId;
+    try {
+      const previous = sessionStorage.getItem(key);
+      sessionStorage.setItem(key, data.startsOn + "/" + data.milestoneEarned);
+      if (data.milestoneEarned && previous === data.startsOn + "/false") setCelebrate(true);
+    } catch { /* The milestone remains visible without storage. */ }
+  }, [data, userId]);
   if (!data || error) {
     return (
       <section className="panel weekly-practice" aria-label="Weekly practice goal">
@@ -79,7 +93,7 @@ export default function WeeklyPractice({ token, modules, completed, challenges }
   const start = new Date(`${data.startsOn}T00:00:00Z`);
   const end = new Date(`${data.endsOn}T00:00:00Z`);
   const activeDays = new Set(data.practiceDays);
-  const next = nextActivity(data.lastLanguage, { modules, completed, challenges });
+
 
   return (
     <section className="panel weekly-practice" aria-labelledby="weekly-practice-title">
@@ -90,7 +104,9 @@ export default function WeeklyPractice({ token, modules, completed, challenges }
         </header>
         <p className="weekly-practice-summary" aria-live="polite">
           {data.milestoneEarned ? (
-            <><strong><Check size={15} aria-hidden="true" /> Weekly milestone earned</strong><span>{activeDays.size} practice days this week</span></>
+            <><strong><span className="weekly-award"><Check size={15} aria-hidden="true" />
+              {celebrate && <span className="reward-particles" aria-hidden="true">{Array.from({ length: 8 }, (_, i) => <i key={i} style={{ rotate: `${i * 45}deg` }}/>)}</span>}
+            </span> Weekly milestone earned</strong><span>{activeDays.size} practice days this week</span></>
           ) : (
             <><strong>{activeDays.size} of {data.targetDays} practice days</strong><span>Finish a new lesson, pass a new challenge, or submit a classroom quiz.</span></>
           )}
@@ -110,12 +126,6 @@ export default function WeeklyPractice({ token, modules, completed, challenges }
             );
           })}
         </ol>
-      </div>
-      <div className="weekly-practice-next">
-        {"context" in next && <span>Next up · {next.context}</span>}
-        <Link className="button button-primary" to={next.to}>
-          {next.label} <ArrowRight size={16} aria-hidden="true" />
-        </Link>
       </div>
     </section>
   );

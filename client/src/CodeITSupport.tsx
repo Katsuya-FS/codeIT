@@ -1,4 +1,4 @@
-import { MessageSquare, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { apiFetch } from "./api";
 import { ConversationComposer, ConversationThread, type ChatSource, type ConversationMessage } from "./Conversation";
@@ -12,15 +12,15 @@ const suggestions: Record<string, readonly string[]> = {
 
 type SupportReply = { answer?: string; sources?: ChatSource[]; role?: string; message?: string };
 
-export default function CodeITSupport({ token, role }: { token: string | null; role: string }) {
-  const [open, setOpen] = useState(false);
+export default function CodeITSupport({ token, role, open, onClose }: {
+  token: string; role: string; open: boolean; onClose: () => void;
+}) {
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState<{ id: number; prompt: string }>();
   const [confirmedRole, setConfirmedRole] = useState(role);
   const dialog = useRef<HTMLDialogElement>(null);
-  const launcher = useRef<HTMLButtonElement>(null);
   const inFlight = useRef<AbortController | null>(null);
   const topicIds = useRef<string[]>([]);
   const nextId = useRef(0);
@@ -35,8 +35,7 @@ export default function CodeITSupport({ token, role }: { token: string | null; r
 
   function close() {
     dialog.current?.close();
-    setOpen(false);
-    launcher.current?.focus();
+    onClose();
   }
 
   async function ask(prompt: string, retryId?: number) {
@@ -87,11 +86,7 @@ export default function CodeITSupport({ token, role }: { token: string | null; r
   }
 
   return (
-    <aside className="support-launcher">
-      <button type="button" ref={launcher} className="conversation-launch-button" onClick={() => setOpen(true)}
-        aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? dialogId : undefined}>
-        <MessageSquare size={17} aria-hidden="true" /> Support
-      </button>
+    <>
       {open && (
         <dialog className="conversation-panel support-dialog" ref={dialog} id={dialogId} aria-labelledby={titleId}
           onCancel={(event) => { event.preventDefault(); close(); }}>
@@ -120,6 +115,6 @@ export default function CodeITSupport({ token, role }: { token: string | null; r
             pending={busy || !token} onChange={setQuestion} onSend={() => void ask(question)} />
         </dialog>
       )}
-    </aside>
+    </>
   );
 }

@@ -1,6 +1,7 @@
 import { route } from '../http/route';
 import { BadRequestException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '../http/errors';
 import type { ServerEnvironment } from '../config/environment';
+import { recordEarnedLevels } from '../gamification/level-titles';
 import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { UserAccount } from '../identity/entities/user-account.entity';
@@ -169,6 +170,7 @@ export class ChallengesController {
             'INSERT IGNORE INTO `PointLedgerEntries` (`id`,`student_user_id`,`source_type`,`source_id`,`points_delta`) VALUES (?,?,?,?,5)',
             [randomUUID(), user.id, 'challenge', id],
           ) as { affectedRows?: number };
+          if (pointsInsert.affectedRows) await recordEarnedLevels(manager, user.id);
           return Number(pointsInsert.affectedRows ?? 0) === 1 ? 5 : 0;
         });
         return { status: 'passed', completed: true, pointsAwarded: award, message: award ? 'All checks passed. You earned 5 points!' : 'All checks passed. This challenge was already completed.', output: result.output ?? '', passed, total };

@@ -1,5 +1,6 @@
+import type { TitleState } from "./levelTitles";
 import { Skeleton } from "./Feedback";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import { apiFetch } from "./api";
@@ -14,8 +15,10 @@ export const tracks = [
 ];
 type Lesson = { id: string; title: string; sequence: number; currentVersion: { id: string } | null };
 export type CourseModule = { id: string; title: string; sequence: number; language: string; lessons: Lesson[] };
-type Progress = {
-  completedLessons: { lessonId: string }[]; total: number; completedChallengeCount: number;
+export type Progress = {
+  titles: TitleState;
+  completedChallenges: { id: string; title: string; completedAt: string }[];
+  completedLessons: { lessonId: string; lessonTitle: string; completedAt: string }[]; total: number; completedChallengeCount: number;
   availableLessonCount: number; availableChallengeCount: number; totalPoints: number; level: number; levelProgressPercent: number;
 };
 export type ChallengeProgress = {
@@ -27,17 +30,21 @@ export type ChallengeProgress = {
 };
 
 export function useLearningResource<T>(token: string | null, endpoint: string, refreshOnProgress = false) {
+  const pending = useRef<AbortController | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ owner: string; data?: T; error?: boolean }>();
+  const [result, setResult] = useState<{ owner: string; endpoint: string; data?: T; error?: boolean }>();
   useEffect(() => {
     if (!token) return;
-    let active = true;
-    void apiFetch(endpoint).then(async response => {
+    const controller = new AbortController();
+    pending.current = controller;
+    void apiFetch(endpoint, { signal: controller.signal }).then(async response => {
       if (!response.ok) throw Error();
       const data: T = await response.json();
-      if (active) setResult({ owner: token, data });
-    }).catch(() => { if (active) setResult({ owner: token, error: true }); });
-    return () => { active = false; };
+      if (!controller.signal.aborted) setResult({ owner: token, endpoint, data });
+    }).catch(() => {
+      if (!controller.signal.aborted) setResult({ owner: token, endpoint, error: true });
+    });
+    return () => controller.abort();
   }, [endpoint, token, attempt]);
   const retry = useCallback(() => setAttempt(n => n + 1), []);
   useEffect(() => {
@@ -45,21 +52,29 @@ export function useLearningResource<T>(token: string | null, endpoint: string, r
     window.addEventListener("codeit-progress-updated", retry);
     return () => window.removeEventListener("codeit-progress-updated", retry);
   }, [token, refreshOnProgress, retry]);
-  return { ...(result?.owner === token ? result : undefined), retry };
+  function update(transform: (data: T) => T) {
+    pending.current?.abort();
+    setResult(current => current?.owner === token && current.endpoint === endpoint && current.data
+      ? { ...current, data: transform(current.data) } : current);
+  }
+  return { update, ...(result?.owner === token && result.endpoint === endpoint ? result : undefined), retry };
 }
 
 export function useLearningPath(token: string | null, student: boolean) {
   const catalog = useLearningResource<CourseModule[]>(token, "/lessons");
   const progress = useLearningResource<Progress>(student ? token : null, "/me/progress", true);
-  const seen = new Set<string>();
-  const modules = [...(catalog.data ?? [])].sort((a,b) => a.sequence - b.sequence).map(module => ({
-    ...module, lessons: [...module.lessons].sort((a,b) => a.sequence - b.sequence).filter(lesson => {
-      if (!lesson.currentVersion || seen.has(lesson.id)) return false;
-      seen.add(lesson.id);
-      return true;
-    }),
-  })).filter(module => module.lessons.length);
-  const completed = progress.data ? new Set(progress.data.completedLessons.map(row => row.lessonId)) : null;
+  const modules = useMemo(() => {
+    const seen = new Set<string>();
+    return [...(catalog.data ?? [])].sort((a,b) => a.sequence - b.sequence).map(module => ({
+      ...module, lessons: [...module.lessons].sort((a,b) => a.sequence - b.sequence).filter(lesson => {
+        if (!lesson.currentVersion || seen.has(lesson.id)) return false;
+        seen.add(lesson.id);
+        return true;
+      }),
+    })).filter(module => module.lessons.length);
+  }, [catalog.data]);
+  const completed = useMemo(() => progress.data
+    ? new Set(progress.data.completedLessons.map(row => row.lessonId)) : null, [progress.data]);
   return { modules, completed, catalog, progress };
 }
 

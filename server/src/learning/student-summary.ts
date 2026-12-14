@@ -1,3 +1,4 @@
+import { resolveTitles } from '../gamification/level-titles';
 import { DataSource, EntityManager } from 'typeorm';
 
 type ProgressReader = DataSource | EntityManager;
@@ -21,14 +22,18 @@ export function learnerLevel(totalPoints: number, completedLessons: number, avai
   return { level: Math.floor(totalPoints / 100) + 1 + Number(lessonsComplete), lessonsComplete };
 }
 
-export async function studentSummary(db: DataSource, userId: string) {
+export async function studentSummary(db: ProgressReader, userId: string) {
   const lessonCounts = await completedLessonCounts(db, [userId]);
   const [challengeStats] = await db.query('SELECT COUNT(*) AS total FROM `StudentChallengeCompletions` WHERE student_user_id = ?', [userId]);
   const availableLessonCount = await publishedLessonCount(db);
-  const [points] = await db.query('SELECT COALESCE(SUM(points_delta),0) AS total FROM `PointLedgerEntries` WHERE student_user_id = ?', [userId]);
+  const [points] = await db.query(`SELECT profile.highest_earned_level, profile.equipped_title_id,
+    COALESCE(SUM(ledger.points_delta),0) AS total FROM StudentProfiles profile
+    LEFT JOIN PointLedgerEntries ledger ON ledger.student_user_id = profile.user_id
+    WHERE profile.user_id = ? GROUP BY profile.user_id, profile.highest_earned_level, profile.equipped_title_id`, [userId]);
   const total = lessonCounts.get(userId) ?? 0;
   const totalPoints = Number(points?.total ?? 0);
   const { level, lessonsComplete } = learnerLevel(totalPoints, total, availableLessonCount);
   const currentLevelExp = totalPoints % 100;
-  return { level, total, completedChallengeCount: Number(challengeStats.total), availableLessonCount, totalPoints, lessonsComplete, currentLevelExp };
+  const titles = resolveTitles(level, points?.highest_earned_level, points?.equipped_title_id);
+  return { titles, level, total, completedChallengeCount: Number(challengeStats.total), availableLessonCount, totalPoints, lessonsComplete, currentLevelExp };
 }

@@ -7,6 +7,7 @@
     <script>
       (() => {
         let saved;
+        try { document.documentElement.dataset.solid = localStorage.getItem("codeit.solid") === "true" ? "true" : "false"; } catch {}
         try { saved = localStorage.getItem("codeit.appearance"); } catch {}
         const mode = saved === "dark" || saved === "light" ? saved : "system";
         const dark = mode === "dark" || (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);

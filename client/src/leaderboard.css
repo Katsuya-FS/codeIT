@@ -17,4 +17,7 @@
 
 @media (max-width: 480px) {
   .leaderboard-table { font-size: .85rem; }
+  .leaderboard-table .points-prefix { display: none; }
+  .leaderboard-table thead th { white-space: nowrap; }
+  .leaderboard-table th, .leaderboard-table td { padding-inline: 4px; }
 }

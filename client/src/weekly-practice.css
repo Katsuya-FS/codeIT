@@ -28,7 +28,6 @@
 
 .weekly-practice-heading > span,
 .weekly-practice-summary > span,
-.weekly-practice-next > span,
 .weekly-practice > p {
   font-size: .8rem;
 }
@@ -79,24 +78,6 @@
 :root[data-theme="dark"] .weekly-practice-calendar .weekly-practiced {
   background: var(--lilac);
   color: var(--accent);
-}
-
-.weekly-practice-next {
-  display: grid;
-  justify-items: start;
-  gap: .35rem;
-  max-width: 22rem;
-  min-width: 0;
-}
-
-.weekly-practice-next .button {
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.weekly-practice-next svg {
-  flex-shrink: 0;
 }
 
 @media (max-width: 650px) {
