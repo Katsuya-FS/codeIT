@@ -13,9 +13,12 @@ export const tracks = [
   { slug: "python", name: "Python", description: "Write small scripts that turn a sequence of steps into a working program.", logo: pythonLogo },
   { slug: "csharp", name: "C#", description: "Build programs with C# types and methods while learning the foundations of .NET.", logo: csharpLogo },
 ];
-type Lesson = { id: string; title: string; sequence: number; currentVersion: { id: string } | null };
+export type Exercise = { id: string; title: string; language: string; sequence: number };
+export type Milestones = { lessonCount: number; challengeCount: number; project: boolean };
+export type Lesson = { exercises?: Exercise[]; id: string; title: string; sequence: number; currentVersion: { id: string } | null };
 export type CourseModule = { id: string; title: string; sequence: number; language: string; lessons: Lesson[] };
 export type Progress = {
+  milestones?: Record<string, Milestones>;
   titles: TitleState;
   completedChallenges: { id: string; title: string; completedAt: string }[];
   completedLessons: { lessonId: string; lessonTitle: string; completedAt: string }[]; total: number; completedChallengeCount: number;

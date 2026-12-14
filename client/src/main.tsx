@@ -12,6 +12,8 @@ import './styles/shell.css';
 import './dashboard/dashboard.css';
 import './profile/profile.css';
 import './learning/fundamentals.css';
+import './learning/journey.css';
+import './learning/studio.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>,

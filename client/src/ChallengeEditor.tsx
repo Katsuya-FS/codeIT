@@ -10,6 +10,7 @@ import {
 import {
   bracketMatching,
   continuedIndent,
+  foldEffect,
   foldGutter,
   foldKeymap,
   HighlightStyle,
@@ -99,13 +100,17 @@ type Props = {
   challengeId: string;
   language: PracticeLanguage;
   initialCode: string;
+  reset: () => void;
+  busy: boolean;
+  filename: string;
   onChange: (challengeId: string, code: string) => void;
 };
 
-export default function ChallengeEditor({ challengeId, language, initialCode, onChange }: Props) {
+export default function ChallengeEditor({ challengeId, language, initialCode, onChange, reset, busy, filename }: Props) {
   const mode = use(languageMode(language));
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const menu = useRef<HTMLDetailsElement>(null);
   const editorId = useId();
   const hintId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -138,11 +143,17 @@ export default function ChallengeEditor({ challengeId, language, initialCode, on
     if (!host.current) return;
     const editor = new EditorView({ state: initialState, parent: host.current });
     view.current = editor;
+    const doc = editor.state.doc;
+    const lines = doc.toString().split("\n");
+    const count = lines.findIndex(line => !line.trim().startsWith(language === "python" ? "#" : "//"));
+    if (count > 5) {
+      editor.dispatch({effects:foldEffect.of({from:doc.line(1).to, to:doc.line(count).to})});
+    }
     return () => {
       editor.destroy();
       view.current = null;
     };
-  }, [initialState]);
+  }, [initialState, language]);
 
   function jumpToTask() {
     const editor = view.current;
@@ -150,12 +161,27 @@ export default function ChallengeEditor({ challengeId, language, initialCode, on
     const doc = editor.state.doc;
     const marker = doc.toString().indexOf("TODO:");
     const line = marker < 0 ? doc.line(doc.lines) : doc.lineAt(marker);
-    editor.dispatch({ selection: { anchor: line.to }, effects: EditorView.scrollIntoView(line.to, { y: "center" }) });
+    const next = line.number < doc.lines ? doc.line(line.number + 1) : undefined;
+    const indent = line.text.match(/^\s*/)?.[0] ?? "";
+    let anchor = line.to;
+    if (marker >= 0) {
+      if (!next || next.text.trimStart().startsWith("}")) {
+        // Give a fresh starter an editable line outside the TODO comment.
+        editor.dispatch({ changes: { from: line.to, insert: "\n" + indent } });
+        anchor += 1 + indent.length;
+      } else {
+        const condition = line.text.includes("Fix the condition")
+          ? doc.sliceString(next.from).match(/^\s*if\b/m) : null;
+        anchor = next.from + (condition?.index ?? 0) + (condition?.[0] ?? next.text).search(/\S|$/);
+      }
+    }
+    editor.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
     editor.focus();
   }
   function runCommand(command: (editor: EditorView) => boolean) {
     const editor = view.current;
     if (!editor) return;
+    if (menu.current) menu.current.open = false;
     editor.focus();
     command(editor);
   }
@@ -163,14 +189,22 @@ export default function ChallengeEditor({ challengeId, language, initialCode, on
   return (
     <div className={expanded ? "challenge-code-editor expanded" : "challenge-code-editor"}>
       <div className="code-editor-toolbar" role="group" aria-label="Editor controls">
+        <strong>{filename}</strong>
         <button type="button" onClick={jumpToTask}>Go to task</button>
-        <button type="button" onClick={() => runCommand(indentMore)}>Indent</button>
-        <button type="button" onClick={() => runCommand(indentLess)}>Outdent</button>
-        <button type="button" onClick={() => runCommand(openSearchPanel)}>Find</button>
-        <button type="button" onClick={() => runCommand(gotoLine)}>Go to line</button>
         <button type="button" aria-controls={editorId} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded ? "Collapse editor" : "Expand editor"}
+          {expanded ? "Collapse" : "Expand"}
         </button>
+        <details ref={menu} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
+          onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}>
+          <summary>Tools</summary>
+          <div>
+            <button type="button" onClick={() => runCommand(indentMore)}>Indent</button>
+            <button type="button" onClick={() => runCommand(indentLess)}>Outdent</button>
+            <button type="button" onClick={() => runCommand(openSearchPanel)}>Find</button>
+            <button type="button" onClick={() => runCommand(gotoLine)}>Go to line</button>
+            <button type="button" disabled={busy} onClick={() => { menu.current?.querySelector("summary")?.focus(); if (menu.current) menu.current.open = false; reset(); }}>Reset code</button>
+          </div>
+        </details>
       </div>
       <div className="code-editor-host" ref={host} id={editorId} />
       <div className="code-editor-status">

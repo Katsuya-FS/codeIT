@@ -61,7 +61,10 @@ function Shell({ children, logout }: { children: ReactNode; logout: () => void }
   const drawer = useRef<HTMLDialogElement>(null);
   const header = useRef<HTMLElement>(null);
   const desktop = width >= 1200;
-  const compact = !desktop || collapsed;
+  const practice = pathname === "/challenges";
+  const [practiceExpanded, setPracticeExpanded] = useState(false);
+  useEffect(() => { if (!practice) setPracticeExpanded(false); }, [practice]);
+  const compact = !desktop || (practice ? !practiceExpanded : collapsed);
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     function indicateBoundary(event: WheelEvent) {
@@ -86,6 +89,7 @@ function Shell({ children, logout }: { children: ReactNode; logout: () => void }
 
   function toggle() {
     if (!desktop) return setPanel("drawer");
+    if (practice) return setPracticeExpanded(value => !value);
     try { localStorage.setItem("codeit.sidebar.collapsed", String(!collapsed)); } catch { /* session only */ }
     setCollapsed(!collapsed);
   }
@@ -164,7 +168,7 @@ function Shell({ children, logout }: { children: ReactNode; logout: () => void }
         close={close} logout={logout} />
     </header>
     <div className="workspace-body" tabIndex={-1} id="workspace-main">
-      {width < 768 && detail && !pathname.startsWith("/classrooms/") && !pathname.startsWith("/lessons/") &&
+      {width < 768 && detail && !pathname.startsWith("/classrooms/") && !pathname.startsWith("/lessons/") && !pathname.startsWith("/learn/") &&
         <Link className="mobile-parent" to={current.to}>← {current.label}</Link>}
       {children}
     </div>

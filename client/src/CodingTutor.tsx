@@ -1,15 +1,13 @@
-import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { apiFetch } from "./api";
 import { ConversationComposer, ConversationThread, type ConversationMessage } from "./Conversation";
 
 type Assessment = { status: "passed" | "failed" | "unavailable"; passed: number; total: number };
 type Criterion = "correctness" | "readability" | "maintainability" | "efficiency" | "robustness";
 type CriterionResult = { criterion: Criterion; points: number | null; weight: number; score: number | null; evidence: string; improvement: string; line?: number };
-type ReviewOrigin = "Manual review" | "After run" | "After grading" | "Question";
+type ReviewOrigin = "Submitted solution" | "Question";
 type ReviewRequest = { source: string; origin: ReviewOrigin; question?: string };
 type TutorReply = { total?: number | null; answer?: string; assessment?: Assessment | null; rubric?: CriterionResult[]; message?: string };
-
-export type CodingTutorHandle = { review: (source: string, origin: "After run" | "After grading") => void };
 
 const criterionNames: Record<Criterion, string> = {
   correctness: "Correctness",
@@ -31,7 +29,7 @@ function TutorReview({ rubric, assessment, task, total }: {
       <div className="tutor-review-summary">
         <span>{task.origin}</span>
         {status && <strong className={`tutor-result tutor-${status}`}>
-          {status === "passed" ? "All checks passed" : status === "failed" ? "Some checks did not pass" : "Correctness not verified"}
+          {status === "passed" ? "All checks passed" : status === "failed" ? "A few cases still need attention" : "We couldn’t check this yet"}
         </strong>}
       </div>
       <div className="advisory-score"><span>Advisory assessment</span>
@@ -61,11 +59,8 @@ function TutorReview({ rubric, assessment, task, total }: {
   );
 }
 
-export default function CodingTutor({ challengeId, token, readSource, ref }: {
-  challengeId: string;
-  token: string | null;
-  readSource: () => string;
-  ref: Ref<CodingTutorHandle>;
+export default function CodingTutor({ challengeId, token, readSource, submitted, hint }: {
+  challengeId: string; token: string; readSource: () => string; submitted?: string; hint: string;
 }) {
   const titleId = useId();
   const [question, setQuestion] = useState("");
@@ -74,18 +69,11 @@ export default function CodingTutor({ challengeId, token, readSource, ref }: {
   const [retry, setRetry] = useState<{ id: number; task: ReviewRequest }>();
   const nextId = useRef(0);
   const inFlight = useRef<AbortController | null>(null);
-  const queuedReview = useRef<ReviewRequest>(undefined);
-  useEffect(() => () => {
-    queuedReview.current = undefined;
-    inFlight.current?.abort();
-  }, []);
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   async function review(task: ReviewRequest, retryId?: number) {
     if (!token) return;
-    if (inFlight.current) {
-      if (task.origin === "After run" || task.origin === "After grading") queuedReview.current = task;
-      return;
-    }
+    if (inFlight.current) return;
     const request = new AbortController();
     inFlight.current = request;
     if (retryId) setMessages(current => current.filter(message => message.id !== retryId));
@@ -111,47 +99,42 @@ export default function CodingTutor({ challengeId, token, readSource, ref }: {
       }
       const reply: ConversationMessage = {
         id: ++nextId.current, speaker: "assistant", text: payload.answer,
-        detail: payload.rubric.length ? <TutorReview total={payload.total} rubric={payload.rubric} assessment={payload.assessment} task={task} /> : undefined,
+        detail: task.origin === "Submitted solution" && payload.rubric.length ? <TutorReview total={payload.total} rubric={payload.rubric} assessment={payload.assessment} task={task} /> : undefined,
       };
       setMessages(current => [...current, reply]);
     } catch (error) {
       if (request.signal.aborted) return;
       const failure: ConversationMessage = {
         id: ++nextId.current, speaker: "assistant", failed: true,
-        text: "Quality assessment pending. " + (error instanceof Error ? error.message : "Coding Tutor is temporarily unavailable."),
+        text: (task.origin === "Submitted solution" ? "Quality assessment pending. " : "") + (error instanceof Error ? error.message : "Coding Tutor is temporarily unavailable."),
       };
       setRetry({ id: failure.id, task });
       setMessages(current => [...current, failure]);
     } finally {
       if (inFlight.current === request) {
         inFlight.current = null;
-        if (!request.signal.aborted) {
-          const next = queuedReview.current;
-          queuedReview.current = undefined;
-          if (next) void review(next);
-          else setBusy(false);
-        }
+        if (!request.signal.aborted) setBusy(false);
       }
     }
   }
-
-  useImperativeHandle(ref, () => ({
-    review: (source, origin) => { void review({ source, origin }); },
-  }));
 
   return (
     <aside tabIndex={-1} className="conversation-panel tutor-conversation" aria-labelledby={titleId}>
       <header className="conversation-header">
         <div>
           <h2 id={titleId}>Coding Tutor</h2>
-          <p>Reviews use Gemini and include your code. Only automated tests determine completion.</p>
+          <p>Questions and reviews send your code to Gemini. Only automated tests determine completion.</p>
         </div>
       </header>
       <ConversationThread title="Coding Tutor" messages={messages}
         pending={busy ? "Reviewing your code…" : undefined}
         retry={retry ? { id: retry.id, run: () => void review(retry.task, retry.id) } : undefined}
         empty={<div className="conversation-empty">
-          <p>Run, submit, or review your code to see feedback on all five criteria. Reviews are separate from your grade.</p>
+          <strong>Something to try</strong><p>{hint}</p>
+          <div className="conversation-suggestions">
+            {["Explain the instructions", "Help me understand an error"].map(prompt =>
+              <button type="button" key={prompt} disabled={busy} onClick={() => setQuestion(prompt + ". ")}>{prompt}</button>)}
+          </div>
         </div>}
       />
       <ConversationComposer label="Ask Coding Tutor" value={question} placeholder="Ask for a hint or feedback"
@@ -161,8 +144,12 @@ export default function CodingTutor({ challengeId, token, readSource, ref }: {
           setQuestion("");
         }}
         action={<button type="button" className="conversation-secondary" disabled={busy || !token}
-          onClick={() => void review({ origin: "Manual review", source: readSource() })}>Review code</button>}
+          onClick={() => void review({ origin: "Question", source: readSource(), question: "Give me one more hint for the next step." })}>Another hint</button>}
       />
+      {submitted !== undefined && <button className="mentor-assess" disabled={busy || !token}
+        onClick={() => void review({origin:"Submitted solution", source:submitted})}>
+        Review submitted code with Gemini
+      </button>}
     </aside>
   );
 }

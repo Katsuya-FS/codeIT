@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useState, ViewTransition } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowDown, ArrowRight, BookOpen, Terminal, Code2, Check, Flag, Play, Trophy } from "lucide-react";
+import { ArrowDown, ArrowRight, BookOpen, Terminal, Code2, Flag, Play, Trophy } from "lucide-react";
 import { languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "./learningPath";
+import { LearningJourney } from "./learning/LearningJourney";
 import { EmptyState } from "./Feedback";
 function LanguageEmblem({ logo, slug }: { logo: string; slug: string }) {
   return <ViewTransition name={`language-emblem-${slug}`} default="none" share="language-emblem">
@@ -74,7 +75,7 @@ export function TrackPage({ ready, token, student }: { ready: boolean; token: st
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [slug]);
   if (!track) return <main className="story"><h1>Language track unavailable</h1><Link to="/#languages">All languages</Link></main>;
   return <main className="story track-page">
-    <Link className="back-link" to="/#languages">← All languages</Link>
+    <Link className="back-link" to={token ? "/learning-paths" : "/#languages"}>← All languages</Link>
     <header className="path-hero"><LanguageEmblem logo={track.logo} slug={track.slug}/><div><h1>{track.name} learning path</h1><p>{track.description}</p>
       {state.completed && path.total > 0 && <PathMeter name={track.name} count={path.count} total={path.total}/>}
       {path.next && <Link className="quest-button" to={"/lessons/" + path.next.id}><Play size={16}/> {path.count ? "Continue" : "Start"} · {path.next.title}</Link>}
@@ -84,16 +85,8 @@ export function TrackPage({ ready, token, student }: { ready: boolean; token: st
     {!ready && <p role="status">Loading…</p>}
     {token && <><LearningFeedback state={state} student={student}/>
     {state.catalog.data && !path.total && <EmptyState>No published lessons yet. Explore another language to keep learning.</EmptyState>}
-    {path.chapters.map((module,index) => <section key={module.id} className="path-chapter">
-      <span className="chapter-number">Module {index + 1}</span><h2>{module.title}</h2>
-      <ol>{module.lessons.map((lesson,i) => {
-        const done = state.completed?.has(lesson.id);
-        const next = lesson.id === path.next?.id;
-        return <li key={lesson.id}><Link className="mission-row" data-state={done ? "done" : next ? "next" : undefined} to={"/lessons/" + lesson.id}>
-          <span className="mission-node" aria-hidden="true">{done ? <Check size={18}/> : next ? <Play size={16}/> : i + 1}</span>
-          <strong>{lesson.title}</strong>{(done || next) && <small>{done ? "Completed" : "Up next"}</small>}<ArrowRight size={16}/>
-        </Link></li>;
-      })}</ol></section>)}
+    <LearningJourney chapters={path.chapters} language={track.slug} nextId={path.next?.id}
+      completed={state.completed} progress={state.progress.data} />
     <div className="path-finish">{path.total > 0 && <strong><Flag size={20}/>{path.finished ? "Track complete" : "End of the path"}</strong>}
     <Link className="quest-button" to={"/challenges?language=" + slug}>Practice {track.name} <ArrowRight size={16}/></Link></div></>}
   </main>;

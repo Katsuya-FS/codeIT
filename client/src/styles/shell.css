@@ -110,6 +110,7 @@ body:has(.shell-dialog[open]) { overflow: hidden; }
 }
 @media(max-width:850px) { .story-header .story-links { display: none; } .public-menu { display: block; } }
 @media(max-width:767px) {
+  .workspace-rail { display: none; }
   .workspace-shell { --bar: 60px; --pad: 16px; display: flex; flex-direction: column; }
   .workspace-body { flex: 1; }
   .workspace-top { gap: 1px; padding: 0 6px; }

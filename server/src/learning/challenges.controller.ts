@@ -1,3 +1,4 @@
+import { practiceHints } from './journey';
 import { challenges as curriculum } from './fundamentals-v1/challenges';
 import { route } from '../http/route';
 import { BadRequestException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '../http/errors';
@@ -143,6 +144,7 @@ export class ChallengesController {
       WHERE challenge.status = ? AND (? = 'all' OR challenge.language = ?) ORDER BY challenge.language, challenge.sequence`, [user.id, 'published', language, language]);
     return challenges.map((challenge: { id: string; completed: number | string | boolean }) => ({
       ...challenge,
+      hint: practiceHints.get(challenge.id),
       details: curriculum.find(task => task.id === challenge.id)?.details,
       completed: Number(challenge.completed) === 1,
     }));

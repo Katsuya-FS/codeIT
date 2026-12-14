@@ -1,4 +1,5 @@
-import { type ChallengeProgress, languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "./learningPath";
+import { tracks, type Exercise } from "./learningPath";
+import type { CompletionCelebration } from "./learning/achievements";
 import { Checkpoints, EmptyState, Skeleton } from "./Feedback";
 import { SwipeRow } from "./SwipeRow";
 import SkillMap from "./SkillMap";
@@ -6,22 +7,18 @@ import DashboardLayout from "./layouts/DashboardLayout";
 import PublicLayout from "./layouts/PublicLayout";
 import { home } from "./layouts/navigation";
 import { AttentionList } from "./dashboard/Widgets";
-import { refreshDashboard, useDashboard, type ProfileData } from "./dashboard/useDashboard";
-import { LessonGuide, type Guide } from "./learning/LessonGuide";
-import { Assessment, type Grade, type Comparison } from "./learning/Assessment";
+import { refreshDashboard, useDashboard } from "./dashboard/useDashboard";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 
 import { LandingPage, TrackPage, safeTrackReturn } from "./Landing";
-import CodingTutor, { type CodingTutorHandle } from "./CodingTutor";
-import { levelUpReward, openTitleSelector, type LevelSnapshot } from "./levelTitles";
+import { openTitleSelector } from "./levelTitles";
 import ProfilePage from "./profile/ProfilePage";
 import { Leaderboard, OverallLeaderboard } from "./Leaderboard";
 import { RouteContent } from "./RouteContent";
-import type { PracticeLanguage } from "./ChallengeEditor";
+
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   lazy,
@@ -52,7 +49,6 @@ import {
   Code2,
   LoaderCircle,
   LockKeyhole,
-  Play,
   Plus,
   Sparkles,
   Trophy,
@@ -60,6 +56,8 @@ import {
   X,
 } from "lucide-react";
 
+const LessonPage = lazy(() => import("./learning/LessonPage"));
+const ChallengePage = lazy(() => import("./learning/ChallengePage"));
 const StudentDashboard = lazy(() => import("./dashboard/StudentDashboard"));
 const TeacherDashboard = lazy(() => import("./dashboard/TeacherDashboard"));
 const AdminDashboard = lazy(() => import("./dashboard/AdminDashboard"));
@@ -70,25 +68,7 @@ const LessonsPage = lazy(() => import("./learning/LearningPages").then(module =>
 const ProgressPage = lazy(() => import("./learning/LearningPages").then(module => ({ default: module.ProgressPage })));
 
 type User = { id: string; displayName: string; email: string; role: string };
-type CompletionCelebration = {
-  activity: "lesson" | "challenge";
-  title: string;
-  points: number;
-  levelUp?: number;
-  unlockedTitle?: string;
-};
 const api = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
-
-async function fetchStudentLevel(): Promise<LevelSnapshot | null> {
-  try {
-    const response = await apiFetch("/me");
-    if (!response.ok) return null;
-    const { summary, titles } = (await response.json()) as ProfileData;
-    return summary && titles ? { level: summary.level, titles } : null;
-  } catch {
-    return null;
-  }
-}
 
 export default function App() {
   const { pathname, hash } = useLocation();
@@ -171,7 +151,7 @@ export default function App() {
         <Route
           path="/lessons/:id"
           element={
-            <LessonPage key={pathname + (user?.id ?? "")} student={user?.role === "Student"}
+            <LessonPage userId={user?.id} key={pathname + (user?.id ?? "")} student={user?.role === "Student"}
               token={accessToken}
               setNotice={setNotice}
               onCelebrate={setCelebration}
@@ -181,7 +161,7 @@ export default function App() {
         <Route
           path="/challenges"
           element={
-            <ChallengePage
+            <ChallengePage student={user?.role === "Student"}
               key={user?.id}
               token={accessToken}
               setNotice={setNotice}
@@ -291,10 +271,11 @@ function CompletionPopup({
     : `${activityLabel} COMPLETE`;
   return (
     <aside
+      data-project={celebration.project}
       className={`completion-popup ${celebration.levelUp ? "level-up" : ""}`}
       role="status"
       aria-live="polite"
-      aria-label={`${celebration.unlockedTitle ? `Title unlocked: ${celebration.unlockedTitle}. ` : ""}${label}: ${celebration.levelUp ? `Level ${celebration.levelUp}` : celebration.title}, ${celebration.points} EXP earned`}
+      aria-label={`${celebration.badges?.join(", ") || ""} ${celebration.unlockedTitle ? `Title unlocked: ${celebration.unlockedTitle}. ` : ""}${label}: ${celebration.levelUp ? `Level ${celebration.levelUp}` : celebration.title}, ${celebration.points} EXP earned`}
     >
       <span className="completion-popup-icon" aria-hidden="true">
         <span className="reward-particles" aria-hidden="true">{Array.from({ length: 8 }, (_, i) => <i key={i} style={{ rotate: `${i * 45}deg` }} />)}</span>
@@ -313,6 +294,7 @@ function CompletionPopup({
             ? `You leveled up after completing ${celebration.title}.`
             : "Great work. Your learning progress just grew."}
         </span>
+        {!!celebration.badges?.length && <span className="earned-message">Badge earned · {celebration.badges.join(" · ")}</span>}
         {celebration.unlockedTitle && <button className="unlock-action" onClick={() => {
           onDismiss();
           openTitleSelector();
@@ -542,16 +524,6 @@ function AuthPage({
     </main>
   );
 }
-
-type LessonDetail = {
-  guide?: Guide;
-  id: string;
-  title: string;
-  module: { title: string };
-  version: { id: string; versionNumber: number; content: string };
-  attachment: { fileName: string; url: string } | null;
-  nextLesson: { id: string; title: string } | null;
-};
 
 type ClassroomActivity = {
   id: string;
@@ -1730,7 +1702,7 @@ function ClassroomPage({
     memberships: [],
     requests: [],
   });
-  const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const [challenges, setChallenges] = useState<Exercise[]>([]);
   const [selectedChallenge, setSelectedChallenge] = useState("");
   const [className, setClassName] = useState("");
   const [joinCode, setJoinCode] = useState("");
@@ -1754,7 +1726,7 @@ function ClassroomPage({
     if (section !== "challenges" || !targetId) return;
     const challengeResponse = await apiFetch("/challenges?language=all");
     if (challengeResponse.ok)
-      setChallenges((await challengeResponse.json()) as Challenge[]);
+      setChallenges((await challengeResponse.json()) as Exercise[]);
   }
 
   async function loadStudent() {
@@ -2374,787 +2346,5 @@ function TeacherLessonSubmissionPanel({
         ))}
       </div>
     </section>
-  );
-}
-
-function LessonPage({
-  student, token,
-  setNotice,
-  onCelebrate,
-}: {
-  student: boolean;
-  token: string | null;
-  setNotice: (message: string) => void;
-  onCelebrate: (celebration: CompletionCelebration) => void;
-}) {
-  const { id } = useParams();
-  const [lesson, setLesson] = useState<LessonDetail | null>(null);
-  const [pdfUrl, setPdfUrl] = useState("");
-  const [busy, setBusy] = useState(false);
-  const state = useLearningPath(token, student);
-  const [saved, setSaved] = useState(false);
-  const completed = state.completed && new Set(state.completed);
-  if (saved && completed && id) completed.add(id);
-  const complete = saved || (!!id && completed?.has(id));
-  const course = state.modules.find(module => module.lessons.some(item => item.id === id));
-  const track = tracks.find(item => item.slug === course?.language);
-  const path = languagePath(state.modules, course?.language ?? "", completed);
-  const position = path.lessons.findIndex(item => item.id === id);
-  const next = [...path.lessons.slice(position + 1), ...path.lessons.slice(0, position)].find(item => !completed?.has(item.id));
-
-  useEffect(() => {
-    if (!token) return;
-    setLesson(null);
-    setSaved(false);
-    setPdfUrl("");
-    let active = true;
-    let objectUrl = "";
-    void apiFetch(`/lessons/${id}`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error("This lesson is not available.");
-        const data = (await response.json()) as LessonDetail;
-        if (active) setLesson(data);
-        if (data.attachment) {
-          const fileResponse = await apiFetch(data.attachment.url);
-          if (!fileResponse.ok)
-            throw new Error("Could not load the lesson PDF.");
-          objectUrl = URL.createObjectURL(await fileResponse.blob());
-          if (active) setPdfUrl(objectUrl);
-          else URL.revokeObjectURL(objectUrl);
-        }
-      })
-      .catch((error) => {
-        if (active)
-          setNotice(
-            error instanceof Error
-              ? error.message
-              : "Unable to load this lesson.",
-          );
-      });
-    return () => {
-      active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [id, token, setNotice]);
-  async function markComplete() {
-    if (!token || !lesson) return;
-    setBusy(true);
-    try {
-      const previousLevel = await fetchStudentLevel();
-      const response = await apiFetch(`/lessons/${lesson.id}/completions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lessonVersionId: lesson.version.id }),
-      });
-      if (!response.ok) throw new Error("Unable to save lesson progress.");
-      const result = (await response.json()) as { pointsAwarded: number };
-      setSaved(true);
-      if (result.pointsAwarded > 0) {
-        const updatedLevel = await fetchStudentLevel();
-        setNotice("");
-        onCelebrate({
-          activity: "lesson",
-          title: lesson.title,
-          points: result.pointsAwarded,
-          ...levelUpReward(previousLevel, updatedLevel),
-        });
-      } else {
-        setNotice("Lesson completed. Points for this lesson were already awarded.");
-      }
-      window.dispatchEvent(new Event("codeit-progress-updated"));
-    } catch (error) {
-      setNotice(
-        error instanceof Error
-          ? error.message
-          : "Unable to save lesson progress.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-  if (!token)
-    return (
-      <main className="auth-wrap">
-        <div className="auth-card">
-          <h1>Sign in to continue</h1>
-          <Link to="/login" className="button button-primary">
-            Sign in <ArrowRight size={16} />
-          </Link>
-        </div>
-      </main>
-    );
-  if (!lesson)
-    return (
-      <main className="page-content">
-        <p className="welcome-subtitle">Loading lesson…</p>
-      </main>
-    );
-  return (
-    <main className="lesson-page">
-      <Link to={track ? "/learn/" + track.slug : "/my-learning"} className="back-link">
-        ← {track ? "Back to " + track.name + " path" : "Back to learning"}
-      </Link>
-      <header className="reader-heading"><p className="eyebrow">{lesson.module.title}{track && position >= 0 && ` · Lesson ${position + 1} of ${path.total}`}</p>
-      <h1>{lesson.guide?.title ?? lesson.title}</h1>
-      {complete && <strong className="reader-complete"><Check size={16}/> Completed</strong>}
-      {track && completed && path.total > 0 && <PathMeter name={track.name} count={path.count} total={path.total}/>}
-      </header>
-      <LearningFeedback state={state} student={student}/>
-      {lesson.guide ? <LessonGuide key={lesson.version.id} unit={lesson.guide} /> :
-        <article className="lesson-body">{lesson.version.content}</article>}
-      {lesson.attachment && (
-        <section className="lesson-pdf-section">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">LESSON MATERIAL</p>
-              <h2>{lesson.attachment.fileName}</h2>
-            </div>
-            <a
-              className="button button-secondary"
-              href={pdfUrl || undefined}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open PDF
-            </a>
-          </div>
-          {pdfUrl ? (
-            <iframe
-              className="lesson-pdf-preview"
-              src={pdfUrl}
-              title={`Lesson material: ${lesson.attachment.fileName}`}
-            />
-          ) : (
-            <p className="admin-empty">Loading lesson PDF…</p>
-          )}
-        </section>
-      )}
-      <div className="lesson-actions">
-        {student && <button
-          className="button button-primary"
-          onClick={markComplete}
-          disabled={busy || !!complete || !completed}
-        >
-          {complete ? (
-            <>
-              <Check size={16} /> Lesson completed
-            </>
-          ) : busy ? (
-            "Saving…"
-          ) : (
-            "Mark lesson complete"
-          )}{" "}
-          {!complete && <ArrowRight size={16} />}
-        </button>}
-        {complete && course && next && (
-          <Link
-            className="button button-secondary"
-            to={`/lessons/${next.id}`}
-          >
-            Next lesson: {next.title} <ArrowRight size={16} />
-          </Link>
-        )}
-        {track && path.finished && <Link className="button button-secondary" to={"/learn/" + track.slug}>View completed path <ArrowRight size={16}/></Link>}
-      </div>
-    </main>
-  );
-}
-
-const ChallengeEditor = lazy(() => import("./ChallengeEditor"));
-const practiceLanguages = ["java", "python", "csharp"] as const;
-
-type Challenge = ChallengeProgress & {
-  title: string;
-  statement: string;
-  difficulty: string;
-  starterCode: string;
-  details?: { objective: string; constraints: string; rules: string; practice: string; instructions: string };
-  sampleInput: string;
-  sampleOutput: string;
-};
-function ChallengePage({
-  token,
-  setNotice,
-  onCelebrate,
-}: {
-  token: string | null;
-  setNotice: (message: string) => void;
-  onCelebrate: (celebration: CompletionCelebration) => void;
-}) {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const requestedChallenge = searchParams.get("challenge");
-  const requestedLanguage = searchParams.get("language");
-  const language = requestedLanguage === "python" || requestedLanguage === "csharp" ? requestedLanguage : "java";
-  const [catalogAttempt, setCatalogAttempt] = useState(0);
-  const [catalog, setCatalog] = useState<{ language: PracticeLanguage; items: Challenge[]; error?: string }>();
-  const items = catalog?.language === language ? catalog.items : [];
-  const selected = items.find((item) => item.id === requestedChallenge) ?? items.at(0);
-  const selectedId = selected?.id;
-  const drafts = useRef(new Map<string, string>());
-
-  const [grading, setGrading] = useState(false);
-  const [message, setMessage] = useState("");
-  const [assessment, setAssessment] = useState<{ sample: Comparison; grade?: Grade; source: string }>();
-  const [editedSinceTest, setEditedSinceTest] = useState(false);
-  const testedSource = useRef<string | undefined>(undefined);
-  const saveDraft = useCallback((id: string, code: string) => {
-    drafts.current.set(id, code);
-    setEditedSinceTest(testedSource.current !== undefined && testedSource.current !== code);
-  }, []);
-  const [runningSample, setRunningSample] = useState(false);
-  const [resetting, setResetting] = useState(false);
-  const [editorKey, setEditorKey] = useState(0);
-  const [consoleView, setConsoleView] = useState<"terminal" | "results">("terminal");
-  const [sessionId, setSessionId] = useState("");
-  const runnerSource = useRef("");
-  const [terminal, setTerminal] = useState("");
-  const terminalRef = useRef("");
-  const [terminalInput, setTerminalInput] = useState("");
-  const [waitingForInput, setWaitingForInput] = useState(false);
-  const [waitingMethod, setWaitingMethod] = useState("next");
-  const [interactiveRunning, setInteractiveRunning] = useState(false);
-  const tutor = useRef<CodingTutorHandle>(null);
-  // Each visit has its own lifetime, including a quick switch back to the same exercise.
-  const visit = useRef(0);
-  const choices = useRef<HTMLElement>(null);
-  const workspace = useRef<HTMLElement>(null);
-  const [workspaceHeight, setWorkspaceHeight] = useState<number>();
-
-  useLayoutEffect(() => {
-    visit.current++;
-    setSessionId("");
-    setInteractiveRunning(false);
-    setWaitingForInput(false);
-    setTerminalInput("");
-    setGrading(false);
-    setMessage("");
-    setAssessment(undefined);
-    setRunningSample(false);
-    setResetting(false);
-    testedSource.current = undefined;
-    setEditedSinceTest(false);
-    setConsoleView("terminal");
-    setTerminal("");
-    terminalRef.current = "";
-    return () => { visit.current++; };
-  }, [language, selectedId]);
-
-  useLayoutEffect(() => {
-    const list = choices.current;
-    const active = list?.querySelector<HTMLButtonElement>(".selected");
-    const panel = workspace.current;
-    if (!list || !active || !panel) return;
-    const measure = () => {
-      list.style.setProperty("--choice-left", active.offsetLeft + "px");
-      list.style.setProperty("--choice-top", active.offsetTop + active.offsetHeight / 2 + "px");
-      setWorkspaceHeight(panel.offsetHeight);
-    };
-    measure();
-    if (active.offsetTop < list.scrollTop || active.offsetTop + active.offsetHeight > list.scrollTop + list.clientHeight)
-      list.scrollTop = active.offsetTop - (list.clientHeight - active.offsetHeight) / 2;
-    const observer = new ResizeObserver(measure);
-    observer.observe(panel);
-    observer.observe(list);
-    for (const item of list.children) observer.observe(item);
-    return () => observer.disconnect();
-  }, [language, selectedId]);
-
-  function sourceFor(challenge: Challenge) {
-    return drafts.current.get(challenge.id) ?? challenge.starterCode;
-  }
-  function appendTerminal(text: string) {
-    terminalRef.current = (terminalRef.current + text).slice(-10_000);
-    setTerminal(terminalRef.current);
-  }
-  useEffect(() => {
-    if (!token) return;
-    const controller = new AbortController();
-    void apiFetch(`/challenges?language=${language}`, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Unable to load challenges.");
-        const data = (await response.json()) as Challenge[];
-        if (!controller.signal.aborted) setCatalog({ language, items: data });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) {
-          setCatalog({ language, items: [], error: error instanceof Error ? error.message : "Unable to load challenges." });
-        }
-      });
-    return () => controller.abort();
-  }, [token, language, catalogAttempt]);
-  useEffect(() => {
-    if (!sessionId) return;
-    const currentVisit = visit.current;
-    let active = true;
-    const source = runnerSource.current;
-    let cursor = 0;
-    const pause = (ms: number) =>
-      new Promise((resolve) => window.setTimeout(resolve, ms));
-    const poll = async () => {
-      while (active) {
-        try {
-          const response = await apiFetch(
-            `/challenges/interactive-sessions/${sessionId}/events?cursor=${cursor}`,
-          );
-          if (!response.ok)
-            throw new Error("Interactive session disconnected.");
-          const data = (await response.json()) as {
-            events: Array<{
-              id: number;
-              type: string;
-              text?: string;
-              method?: string;
-              message?: string;
-            }>;
-            finished: boolean;
-          };
-          if (!active || visit.current !== currentVisit) return;
-          for (const event of data.events) {
-            cursor = event.id;
-            if (event.type === "output") appendTerminal(event.text ?? "");
-            if (event.type === "input") {
-              setWaitingForInput(true);
-              setWaitingMethod(event.method ?? "next");
-              appendTerminal(`\n? input required (${event.method === "nextInt" ? "whole number" : event.method === "nextLine" ? "line of text" : "text"})\n`);
-            }
-            if (event.type === "error")
-              appendTerminal(`\nError: ${event.message ?? "Program stopped."}\n`);
-            if (event.type === "done" || event.type === "error") {
-              setInteractiveRunning(false);
-              setWaitingForInput(false);
-              tutor.current?.review(source, "After run");
-            }
-          }
-          if (data.finished) {
-            setInteractiveRunning(false);
-            setWaitingForInput(false);
-            setSessionId("");
-            return;
-          }
-        } catch (error) {
-          if (!active || visit.current !== currentVisit) return;
-          appendTerminal(`\n${error instanceof Error ? error.message : "Interactive session disconnected."}\n`);
-          setInteractiveRunning(false);
-          setWaitingForInput(false);
-          setSessionId("");
-          return;
-        }
-        await pause(350);
-      }
-    };
-    void poll();
-    return () => {
-      active = false;
-      void apiFetch(`/challenges/interactive-sessions/${sessionId}`, {
-        method: "DELETE",
-      });
-    };
-  }, [sessionId]);
-  function resetTerminal(source?: string) {
-    testedSource.current = source;
-    setEditedSinceTest(false);
-    setMessage("");
-    setAssessment(undefined);
-    setConsoleView("terminal");
-    setTerminal("");
-    terminalRef.current = "";
-  }
-  async function runSample() {
-    if (!selected || interactiveRunning || grading || runningSample) return;
-    const currentVisit = visit.current;
-    const code = sourceFor(selected);
-    resetTerminal(code);
-    setRunningSample(true);
-    try {
-      const response = await apiFetch(`/challenges/${selected.id}/run`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, input: selected.sampleInput }),
-      });
-      const result = await response.json();
-      if (visit.current !== currentVisit) return;
-      if (!response.ok || result.status === "error") {
-        setMessage(result.message || "Could not run the sample.");
-        if (response.ok) tutor.current?.review(code, "After run");
-        return;
-      }
-      appendTerminal(result.output || "(no output)");
-      if (result.sample) {
-        setAssessment({ sample: result.sample, source: code });
-        setConsoleView("results");
-      }
-      tutor.current?.review(code, "After run");
-    } catch {
-      if (visit.current === currentVisit) setMessage("Could not run the sample. Try again.");
-    } finally { if (visit.current === currentVisit) setRunningSample(false); }
-  }
-  async function submitForGrading() {
-    if (!selected || !token) return;
-    const currentVisit = visit.current;
-    const code = sourceFor(selected);
-    setGrading(true);
-    resetTerminal(code);
-    try {
-      const previousLevel = await fetchStudentLevel();
-      const response = await apiFetch(
-        `/challenges/${selected.id}/submissions`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code, input: selected.sampleInput }),
-        },
-      );
-      const body = (await response.json()) as Grade;
-      if (!response.ok) {
-        if (visit.current === currentVisit) setMessage(body.message || "Grading is unavailable. Try again.");
-        return;
-      }
-      if (body.completed) {
-        setCatalog((current) => current && {
-          ...current,
-          items: current.items.map((item) => item.id === selected.id ? { ...item, completed: true } : item),
-        });
-        window.dispatchEvent(new Event("codeit-progress-updated"));
-      }
-      if (visit.current !== currentVisit) return;
-      if (body.completed && body.pointsAwarded && body.pointsAwarded > 0) {
-        const updatedLevel = await fetchStudentLevel();
-        if (visit.current !== currentVisit) return;
-        setMessage("All checks passed! Challenge complete.");
-        setNotice("");
-        onCelebrate({
-          activity: "challenge",
-          title: selected.title,
-          points: body.pointsAwarded,
-          ...levelUpReward(previousLevel, updatedLevel),
-        });
-      } else {
-        setMessage(body.message ?? "Unable to grade this submission.");
-      }
-      if (body.output) appendTerminal(body.output);
-      if (body.sample) {
-        setAssessment({ sample: body.sample, grade: body, source: code });
-        setConsoleView("results");
-      }
-      tutor.current?.review(code, "After grading");
-    } catch {
-      if (visit.current === currentVisit) {
-        setMessage("Could not reach the API. Check that the server is running.");
-      }
-    } finally {
-      if (visit.current === currentVisit) setGrading(false);
-    }
-  }
-  async function startInteractive() {
-    if (!selected || !token || interactiveRunning) return;
-    const currentVisit = visit.current;
-    const code = sourceFor(selected);
-    resetTerminal();
-    setWaitingForInput(false);
-    setInteractiveRunning(true);
-    try {
-      const response = await apiFetch(
-        `/challenges/${selected.id}/interactive-sessions`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code }),
-        },
-      );
-      const body = (await response.json()) as {
-        sessionId?: string;
-        message?: string;
-      };
-      if (!response.ok || !body.sessionId)
-        throw new Error(body.message ?? "Could not start the interactive run.");
-      if (visit.current !== currentVisit) {
-        void apiFetch(`/challenges/interactive-sessions/${body.sessionId}`, { method: "DELETE" });
-        return;
-      }
-      runnerSource.current = code;
-      setSessionId(body.sessionId);
-    } catch (error) {
-      if (visit.current !== currentVisit) return;
-      setInteractiveRunning(false);
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Could not start the interactive run.",
-      );
-    }
-  }
-  async function sendInteractiveInput(event: FormEvent) {
-    const currentVisit = visit.current;
-    event.preventDefault();
-    if (
-      !sessionId ||
-      !waitingForInput ||
-      (waitingMethod !== "nextLine" && !terminalInput.trim())
-    )
-      return;
-    const value =
-      waitingMethod === "nextLine" ? terminalInput : terminalInput.trim();
-    try {
-      const response = await apiFetch(
-        `/challenges/interactive-sessions/${sessionId}/input`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ input: value }),
-        },
-      );
-      const body = (await response.json()) as { message?: string };
-      if (!response.ok)
-        throw new Error(body.message ?? "Could not send input.");
-      if (visit.current !== currentVisit) return;
-      appendTerminal(`› ${value}\n`);
-      setTerminalInput("");
-      setWaitingForInput(false);
-    } catch (error) {
-      if (visit.current !== currentVisit) return;
-      appendTerminal(`\n${error instanceof Error ? error.message : "Could not send input."}\n`);
-    }
-  }
-  async function stopInteractive() {
-    const currentVisit = visit.current;
-    if (sessionId)
-      await apiFetch(`/challenges/interactive-sessions/${sessionId}`, {
-        method: "DELETE",
-      });
-    if (visit.current !== currentVisit) return;
-    setSessionId("");
-    setInteractiveRunning(false);
-    setWaitingForInput(false);
-    appendTerminal("\n[Run stopped]\n");
-  }
-  if (!token)
-    return (
-      <main className="auth-wrap">
-        <div className="auth-card">
-          <h1>Sign in to practice</h1>
-          <Link to="/login" className="button button-primary">
-            Sign in <ArrowRight size={16} />
-          </Link>
-        </div>
-      </main>
-    );
-  return (
-    <main className="challenge-page">
-      <Link to="/" className="back-link">
-        ← Back to learning
-      </Link>
-      <p className="eyebrow">
-        {language === "csharp"
-          ? "C# PRACTICE"
-          : language.toUpperCase() + " PRACTICE"}
-      </p>
-      <h1>Code challenges</h1>
-      <p className="welcome-subtitle">
-        Choose a task, edit your code, and run it in the interactive terminal.
-      </p>
-      <div
-        className="language-tabs"
-        role="tablist"
-        aria-label="Programming language"
-      >
-        <span aria-hidden="true" className="language-indicator"
-          style={{ transform: `translateX(${practiceLanguages.indexOf(language) * 100}%)` }} />
-        {practiceLanguages.map((item) => (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={language === item}
-            className={language === item ? "active" : ""}
-            key={item}
-            onClick={() => {
-              if (item !== language) setSearchParams({ language: item });
-            }}
-          >
-            {item === "csharp" ? "C#" : item === "python" ? "Python" : "Java"}
-          </button>
-        ))}
-      </div>
-      <div className="challenge-layout">
-        <aside ref={choices} className="challenge-list" aria-label="Challenges">
-          {selected && <i aria-hidden="true" className="choice-accent" />}
-          <Checkpoints steps={items.map(item => Boolean(item.completed))} label="challenges completed" />
-          {items.map((item) => (
-            <button
-              key={item.id}
-              aria-pressed={selectedId === item.id}
-              className={`challenge-choice ${selected?.id === item.id ? "selected" : ""}`}
-              onClick={() => {
-                if (item.id !== selectedId) setSearchParams({ language, challenge: item.id }, { replace: true });
-              }}
-            >
-              <span>
-                {item.sequence}. {item.title}
-              </span>
-              <small>
-                {item.difficulty}
-                {item.completed ? " · Completed ✓" : ""}
-              </small>
-            </button>
-          ))}
-          {catalog?.language !== language ? <Skeleton label="Loading challenges" rows={6} /> : catalog.error ?
-            <div role="alert">{catalog.error} <button className="text-button" onClick={() => { setCatalog(undefined); setCatalogAttempt(value => value + 1); }}>Retry</button></div> :
-            !items.length && <EmptyState>No challenges available. Try another language.</EmptyState>}
-        </aside>
-        {catalog?.language !== language && (
-          <div className="challenge-workspace practice-placeholder" aria-hidden="true" style={{ height: workspaceHeight }}>
-            <div className="panel"><Skeleton label="Loading exercise" rows={4} /></div>
-            <div className="panel"><Skeleton label="Loading tutor" rows={3} /></div>
-          </div>
-        )}
-        {selected && (
-          <section ref={workspace} key={language + selected.id} className="challenge-workspace practice-content">
-            <div className="ide-panel">
-              <div className="ide-bar">
-                <Code2 size={17} aria-hidden="true" />
-                <strong>
-                  {language === "csharp"
-                    ? "Your C# code · Program.cs"
-                    : language === "python"
-                      ? "Your Python code · main.py"
-                      : "Your Java code · Main.java"}
-                </strong>
-                <span>Learning subset</span>
-              </div>
-              <section
-                className="ide-problem"
-                aria-label="Read-only problem statement"
-              >
-                <p className="eyebrow">Challenge {String(selected.sequence).padStart(2,"0")} · {selected.difficulty}</p>
-                <h2>{selected.title}</h2>
-                {selected.details ? <>
-                  <p>{selected.details.objective} {selected.details.rules}</p>
-                  <details className="exercise-notes"><summary>Input &amp; coding standards</summary>
-                    <p>{selected.details.constraints}</p><p>{selected.details.practice}</p>
-                  </details>
-                </> : <p>{selected.statement}</p>}
-                <div className="ide-problem-examples">
-                  <div>
-                    <strong>Example input</strong>
-                    <pre>{selected.sampleInput || "(no input)"}</pre>
-                  </div>
-                  <div>
-                    <strong>Expected output</strong>
-                    <pre>{selected.sampleOutput}</pre>
-                  </div>
-                </div>
-              </section>
-              <Suspense fallback={<div className="editor-placeholder"><Skeleton label="Loading code editor" rows={4} /></div>}>
-                <ChallengeEditor
-                  key={editorKey}
-                  challengeId={selected.id}
-                  language={language}
-                  initialCode={sourceFor(selected)}
-                  onChange={saveDraft}
-                />
-              </Suspense>
-              <div className="terminal-panel">
-                <div className="console-views" role="group" aria-label="Console view">
-                  <button aria-pressed={consoleView === "terminal"} onClick={() => setConsoleView("terminal")}>Terminal</button>
-                  <button aria-pressed={consoleView === "results"} disabled={!assessment}
-                    onClick={() => setConsoleView("results")}>Test results</button>
-                  <button onClick={() => workspace.current?.querySelector<HTMLElement>(".tutor-conversation")?.focus()}>Code review</button>
-                </div>
-                {consoleView === "results" && assessment ? <>
-                  {editedSinceTest && <p className="previous-results" role="status">Your code has changed. Run it again to update these results.</p>}
-                  <Assessment sample={assessment.sample} grade={assessment.grade}/>
-                  <details className="reviewed-snapshot"><summary>View tested code</summary><pre>{assessment.source}</pre></details>
-                </> : <>
-                <details className="terminal-instructions" open={!interactiveRunning && !terminal}>
-                  <summary>Challenge instructions</summary>
-                  <pre>{selected.details?.instructions ?? selected.statement}</pre>
-                </details>
-                <div className="terminal-output" aria-live="polite">
-                  {terminal ||
-                    "Start the program. When it requests input, a prompt will appear here."}
-                </div>
-                {waitingForInput && (
-                  <form
-                    className="terminal-input-row"
-                    onSubmit={(event) => void sendInteractiveInput(event)}
-                  >
-                    <label htmlFor="terminal-input">Your input</label>
-                    <input
-                      autoFocus
-                      id="terminal-input"
-                      value={terminalInput}
-                      onChange={(event) => setTerminalInput(event.target.value)}
-                      placeholder={
-                        waitingMethod === "nextLine"
-                          ? "Type a line of text"
-                          : "Type one value"
-                      }
-                    />
-                    <button
-                      className="button button-primary"
-                      disabled={
-                        waitingMethod !== "nextLine" && !terminalInput.trim()
-                      }
-                    >
-                      Send
-                    </button>
-                  </form>
-                )}
-                </>}
-                <div className="terminal-actions">
-                  <span>
-                    {interactiveRunning
-                      ? waitingForInput
-                        ? "Program is waiting for input."
-                        : "Program is running…"
-                      : "Interactive mode prompts for your input."}
-                  </span>
-                  {!interactiveRunning && <button className="button button-secondary" disabled={grading || runningSample}
-                    onClick={() => void runSample()}>{runningSample ? "Running…" : "Run sample"}</button>}
-                  {interactiveRunning ? (
-                    <button
-                      className="button button-secondary"
-                      onClick={() => void stopInteractive()}
-                    >
-                      Stop
-                    </button>
-                  ) : (
-                    <button
-                      className="button button-primary"
-                      onClick={() => void startInteractive()}
-                      disabled={grading || runningSample}
-                    >
-                      <Play size={14} /> Interactive run
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="ide-actions">
-                <button className="reset-editor" onClick={() => setResetting(true)}
-                  disabled={grading || interactiveRunning || runningSample}>Reset code</button>
-                <span>Pass every test to earn 5 EXP once.</span>
-                <button
-                  className="button button-primary"
-                  onClick={() => void submitForGrading()}
-                  disabled={grading || interactiveRunning || runningSample}
-                >
-                  {grading && <LoaderCircle size={16} className="grading-spinner" aria-hidden="true" />}{grading ? "Checking…" : "Submit for grading"}
-                </button>
-              </div>
-              {message && (
-                <p className="runner-message" role="status">
-                  {message}
-                </p>
-              )}
-              {resetting && <ConfirmDialog title="Reset code?" detail="This replaces your current edits with the starter code for this challenge."
-                action="reset" close={() => setResetting(false)} confirm={async () => {
-                  drafts.current.delete(selected.id);
-                  setEditorKey(value => value + 1);
-                  resetTerminal();
-                }} />}
-            </div>
-            <CodingTutor challengeId={selected.id} token={token} readSource={() => sourceFor(selected)} ref={tutor} />
-          </section>
-        )}
-      </div>
-    </main>
   );
 }

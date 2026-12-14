@@ -1,3 +1,4 @@
+import { activities, milestones } from './journey';
 import { lessons as fundamentals } from './fundamentals-v1/lessons';
 import { publishedLessonCount, studentSummary } from './student-summary';
 import { courseModuleLanguage } from './course-language';
@@ -29,13 +30,18 @@ export class LearningService {
       .leftJoinAndSelect('lesson.versions', 'version', 'version.status = :versionStatus', { versionStatus: 'published' })
       .where('module.status = :moduleStatus', { moduleStatus: 'published' })
       .orderBy('module.sequence', 'ASC').addOrderBy('lesson.sequence', 'ASC').addOrderBy('version.versionNumber', 'DESC').getMany();
+    const published = await this.dataSource.query<{ id: string; title: string; sequence: number; language: string }[]>(
+      "SELECT id,title,sequence,language FROM CodingChallenges WHERE status='published' ORDER BY sequence");
+    const byVersion = new Map(fundamentals.map(unit => [unit.versionId, unit]));
     return modules.map((module) => ({
       id: module.id, title: module.title, sequence: module.sequence,
       language: courseModuleLanguage(module.title),
-      lessons: module.lessons.map((lesson) => ({
-        id: lesson.id, title: lesson.title, sequence: lesson.sequence,
-        currentVersion: this.latestPublished(lesson.versions),
-      })),
+      lessons: module.lessons.map(lesson => {
+        const currentVersion = this.latestPublished(lesson.versions);
+        const unit = currentVersion && byVersion.get(currentVersion.id);
+        return { id: lesson.id, title: unit?.details.title ?? lesson.title, sequence: lesson.sequence, currentVersion,
+          exercises: unit ? published.filter(task => unit.exercises.includes(task.id)) : [] };
+      }),
     }));
   }
 
@@ -61,7 +67,7 @@ export class LearningService {
       ORDER BY next_module.sequence ASC, next_lesson.sequence ASC LIMIT 1`, [lesson.module.sequence, lesson.module.sequence, lesson.sequence]);
     return {
       id: lesson.id, title: lesson.title, module: { id: lesson.module.id, title: lesson.module.title }, version,
-      guide: unit ? { ...unit.details, sequence: unit.sequence, language: unit.language, exercises } : undefined,
+      guide: unit ? { ...unit.details, ...activities(unit), sequence: unit.sequence, language: unit.language, exercises } : undefined,
       attachment: attachment ? { fileName: attachment.fileName, url: `/lessons/${lesson.id}/file` } : null,
       nextLesson: nextLesson ? { id: nextLesson.id, title: nextLesson.title } : null,
     };
@@ -101,6 +107,7 @@ export class LearningService {
     const { currentLevelExp } = summary;
     return {
       completedLessons: rows.map((row) => ({ lessonId: row.lessonVersion.lesson.id, lessonTitle: row.lessonVersion.lesson.title, moduleTitle: row.lessonVersion.lesson.module.title, version: row.lessonVersion.versionNumber, completedAt: row.completedAt })),
+      milestones: milestones(rows.map(row => row.lessonVersion.lesson.id), challenges.map((row: { id: string }) => row.id)),
       completedChallenges: challenges,
       ...summary, availableChallengeCount: Number(availableChallenges.total), nextLevelExp: 100, expToNextLevel: 100 - currentLevelExp,
       levelProgressPercent: currentLevelExp,
