@@ -12,7 +12,7 @@ export function RouteContent({ children, workspace }: { children: ReactNode; wor
   useLayoutEffect(() => {
     const from = previousPath.current;
     previousPath.current = pathname;
-    if (from === pathname) return;
+    if (from === pathname || content.current?.closest("[inert]")) return;
 
     if (!hash && navigation !== "POP") window.scrollTo({ top: 0, behavior: "instant" });
     if (!hash && navigation !== "POP" && !document.querySelector("dialog[open],[aria-modal=true]")) {

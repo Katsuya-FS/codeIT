@@ -59,7 +59,7 @@ function Sidebar({ collapsed, toggle, close, support }: {
   </div>;
 }
 
-function Shell({ children, logout }: { children: ReactNode; logout: () => void }) {
+function Shell({ children, logout, welcoming }: { children: ReactNode; logout: () => void; welcoming: boolean }) {
   const { user, token, room, updates, undo, restore } = useDashboard();
   const { pathname, search, hash } = useLocation();
   const [collapsed, setCollapsed] = useState(() => {
@@ -76,6 +76,13 @@ function Shell({ children, logout }: { children: ReactNode; logout: () => void }
   }, [titleNotice]);
   const drawer = useRef<HTMLDialogElement>(null);
   const header = useRef<HTMLElement>(null);
+  const wasWelcoming = useRef(welcoming);
+  useLayoutEffect(() => {
+    if (wasWelcoming.current && !welcoming) {
+      document.getElementById("workspace-main")?.focus({ preventScroll: true });
+    }
+    wasWelcoming.current = welcoming;
+  }, [welcoming]);
   const desktop = width >= 1200;
   const practice = pathname === "/challenges";
   const [practiceExpanded, setPracticeExpanded] = useState(false);
@@ -139,6 +146,7 @@ function Shell({ children, logout }: { children: ReactNode; logout: () => void }
   useEffect(() => {
     const group = header.current?.querySelector<HTMLElement>(`[data-panel="${panel}"]`);
     function onKey(event: KeyboardEvent) {
+      if (welcoming) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" &&
         !(event.target as HTMLElement).closest("input,textarea,[contenteditable=true],.cm-editor") && !document.querySelector("dialog[open],[aria-modal=true]")) {
         event.preventDefault();
@@ -160,8 +168,8 @@ function Shell({ children, logout }: { children: ReactNode; logout: () => void }
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
     };
-  }, [panel]);
-  return <div className="workspace-shell" data-compact={compact}>
+  }, [panel, welcoming]);
+  return <div className="workspace-shell" data-compact={compact} inert={welcoming}>
     <a className="skip-content" href="#workspace-main">Skip to content</a>
     {width >= 768 && <aside className="workspace-rail"><Sidebar collapsed={compact} toggle={toggle} close={close} support={support}/></aside>}
     <header className="workspace-top" ref={header}>
@@ -206,9 +214,9 @@ function Shell({ children, logout }: { children: ReactNode; logout: () => void }
   </div>;
 }
 
-export default function DashboardLayout({ children, user, token, logout }: {
-  children: ReactNode; user: Session; token: string; logout: () => void;
+export default function DashboardLayout({ children, user, token, logout, welcoming }: {
+  children: ReactNode; user: Session; token: string; logout: () => void; welcoming: boolean;
 }) {
   const value = useDashboardData(user, token);
-  return <DashboardContext.Provider value={value}><Shell logout={logout}>{children}</Shell></DashboardContext.Provider>;
+  return <DashboardContext.Provider value={value}><Shell logout={logout} welcoming={welcoming}>{children}</Shell></DashboardContext.Provider>;
 }

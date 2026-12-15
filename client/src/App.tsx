@@ -15,6 +15,7 @@ import { openTitleSelector } from "./levelTitles";
 import ProfilePage from "./profile/ProfilePage";
 import { Leaderboard, OverallLeaderboard } from "./Leaderboard";
 import { RouteContent } from "./RouteContent";
+import { WelcomeTransition } from "./components/WelcomeTransition";
 
 import {
   useCallback,
@@ -70,7 +71,10 @@ type User = { id: string; displayName: string; email: string; role: string };
 const api = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
 
 export default function App() {
-  const { pathname, search, hash } = useLocation();
+  const location = useLocation();
+  const { pathname, search, hash } = location;
+  const [welcome, setWelcome] = useState<{ from: typeof location; scrollY: number } | null>(null);
+  const finishWelcome = useCallback(() => setWelcome(null), []);
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
@@ -97,7 +101,11 @@ export default function App() {
       })
       .finally(() => setSessionReady(true));
   }, []);
-  const saveUser = (next: User, token: string) => {
+  const saveUser = (next: User, token: string, login = false) => {
+    if (login && !user && !document.hidden &&
+        !window.matchMedia("(prefers-reduced-motion: reduce)").matches && "animate" in Element.prototype) {
+      setWelcome({ from: location, scrollY: window.scrollY });
+    }
     setUser(next);
     setAccessToken(token);
     setClientToken(token);
@@ -116,6 +124,7 @@ export default function App() {
         } catch { /* Storage is optional. */ }
       }
       setNotice("");
+      setWelcome(null);
       setCelebration(null);
       setUser(null);
       setAccessToken(null);
@@ -123,15 +132,18 @@ export default function App() {
     }
   };
   const canUpload = user?.role === "Teacher" || user?.role === "Super Admin";
-  const content = (
-      <RouteContent workspace={!!user}><Suspense fallback={<Skeleton label="Loading page" layout={routeLayout(pathname)} />}><Routes>
+  // Keep the outgoing form in place while the destination loads in its own layout.
+  const content = (workspace: boolean) => (
+      <RouteContent workspace={workspace}><Suspense fallback={<Skeleton label="Loading page" layout={routeLayout(pathname)} />}>
+      <Routes location={workspace ? undefined : welcome?.from ?? location}>
         <Route
           path="/login"
           element={
-            <AuthPage
+            workspace && welcome ? null : <AuthPage
               key="login"
               mode="login"
-              onAuthenticated={saveUser}
+              signedIn={!!welcome}
+              onAuthenticated={(next, token) => saveUser(next, token, true)}
               setNotice={setNotice}
             />
           }
@@ -228,11 +240,16 @@ export default function App() {
       </Routes></Suspense></RouteContent>
   );
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-welcoming={welcome ? true : undefined}>
       <SkillMap />
-      {!sessionReady ? <main className="page-content"><Skeleton label="Restoring session" /></main> :
-        user && accessToken ? <DashboardLayout key={user.id + user.role} user={user} token={accessToken} logout={logout}>{content}</DashboardLayout> :
-        <PublicLayout>{content}</PublicLayout>}
+      {!sessionReady && <main className="page-content"><Skeleton label="Restoring session" /></main>}
+      {sessionReady && (!user || welcome) && <div className="public-stage" inert={!!welcome}
+        style={welcome ? { top: -welcome.scrollY } : undefined}>
+        <PublicLayout>{content(false)}</PublicLayout>
+      </div>}
+      {sessionReady && user && accessToken && <DashboardLayout key={user.id + user.role} user={user} token={accessToken}
+        logout={logout} welcoming={!!welcome}>{content(true)}</DashboardLayout>}
+      {welcome && user && <WelcomeTransition displayName={user.displayName} onFinish={finishWelcome} />}
       {notice && (
         <div className="toast" role="status">
           {notice}
@@ -334,10 +351,12 @@ function validateAuthField(name: AuthField, value: string, registering: boolean)
 
 function AuthPage({
   mode,
+  signedIn,
   onAuthenticated,
   setNotice,
 }: {
   mode: "login" | "register";
+  signedIn?: boolean;
   onAuthenticated: (user: User, token: string) => void;
   setNotice: (message: string) => void;
 }) {
@@ -465,6 +484,7 @@ function AuthPage({
         if (!Object.keys(fieldErrors).length) setNotice(messages.join(" "));
         return;
       }
+      if (!form.isConnected) return;
       onAuthenticated(
         {
           id: result.user.id,
@@ -507,9 +527,9 @@ function AuthPage({
               {formError}
             </p>
           )}
-          <button className="button button-primary auth-submit" disabled={busy}>
-            {busy ? "Please wait…" : isRegister ? "Create account" : "Sign in"}{" "}
-            <ArrowRight size={16} />
+          <button className="button button-primary auth-submit" disabled={busy || signedIn}>
+            {signedIn ? <><Check size={18} /> Signed in</> :
+              <>{busy ? "Please wait…" : isRegister ? "Create account" : "Sign in"} <ArrowRight size={16} /></>}
           </button>
         </form>
         <p className="auth-switch">

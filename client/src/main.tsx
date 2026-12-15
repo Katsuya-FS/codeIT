@@ -10,6 +10,7 @@ import './interactions.css';
 import './styles/glass.css';
 import './styles/shell.css';
 import './styles/loading.css';
+import './styles/welcome.css';
 import './styles/learning-filters.css';
 import './dashboard/dashboard.css';
 import './profile/profile.css';

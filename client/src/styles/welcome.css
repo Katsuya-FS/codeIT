@@ -1,0 +1,73 @@
+.public-stage { display: contents; }
+:root:has([data-welcoming]) { overflow: hidden; }
+[data-welcoming] .public-stage {
+  position: fixed; inset-inline: 0; min-height: 100dvh; display: flex; flex-direction: column;
+  z-index: 80; pointer-events: none;
+}
+[data-welcoming] .public-stage :is(.topbar,.footer,.auth-field,.auth-card h1,.auth-card p) {
+  animation: welcome-out 200ms ease-in both;
+}
+[data-welcoming] .auth-submit:disabled {
+  opacity: 1; animation: welcome-out 100ms 150ms ease-in forwards;
+}
+[data-welcoming] .auth-card { animation: welcome-out 70ms 220ms linear forwards; }
+
+.login-welcome {
+  position: fixed; inset: 0; z-index: 81; display: grid; place-items: center; overflow: hidden;
+  pointer-events: none; color: var(--shell-ink);
+}
+.welcome-card {
+  position: relative; isolation: isolate; display: grid; justify-items: center; align-content: center;
+  width: min(348px, 100% - 36px); min-height: min(216px, 100dvh - 20px);
+  padding: 32px 20px; gap: 25px; text-align: center;
+}
+.welcome-surface {
+  position: absolute; z-index: -1; inset: 0;
+  border-radius: 26px; border: 1px solid var(--glass-line);
+  background: radial-gradient(ellipse at 50% 0, var(--soft-accent), transparent 75%), var(--solid);
+  box-shadow: inset 0 1px var(--highlight), var(--glass-shadow), 0 14px 60px #60399317;
+  animation: welcome-in 55ms 195ms backwards, welcome-out 205ms 1150ms forwards;
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    :root:not([data-solid=true]) .welcome-surface {
+      background-color: var(--glass-card); backdrop-filter: blur(var(--card-blur));
+    }
+  }
+}
+.welcome-symbol { position: relative; }
+.welcome-mark {
+  display: grid; place-items: center; width: 68px; height: 68px; border-radius: 22px;
+  background: #603993; color: white; box-shadow: 4px 4px #f5a23b;
+  animation: welcome-in 35ms 190ms backwards;
+}
+.welcome-mark svg { grid-area: 1 / 1; }
+.welcome-mark svg:first-child { animation: welcome-out 125ms 245ms forwards; }
+.welcome-mark svg:last-child { animation: welcome-in 145ms 300ms backwards; }
+.welcome-orbit {
+  position: absolute; inset: -12px; border-radius: 50%; border: 1px dashed #efa23f99;
+  box-shadow: 0 0 34px 4px #ffba4933, inset 0 0 24px #ffba4926;
+  color: #f5a23b;
+  animation: welcome-glow 400ms 400ms var(--ease-out) backwards, welcome-out 150ms 1110ms forwards;
+}
+.welcome-orbit svg { position: absolute; fill: currentColor; }
+.welcome-orbit svg:first-child { top: 5px; right: -13px; }
+.welcome-orbit svg:nth-child(2) { top: 12px; left: -17px; }
+.welcome-orbit svg:last-child { bottom: 1px; left: -6px; }
+.welcome-card strong {
+  max-width: 100%; overflow-wrap: anywhere; letter-spacing: -.04em;
+  font: 800 clamp(1.35rem, 5vw, 1.7rem)/1.2 Manrope, Inter, sans-serif;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  animation: welcome-rise 250ms 525ms var(--ease-out) backwards, welcome-out 150ms 1130ms forwards;
+}
+
+[data-welcoming] .workspace-rail { animation: welcome-in 275ms 1175ms backwards; }
+[data-welcoming] .workspace-top { animation: welcome-in 280ms 1220ms backwards; }
+[data-welcoming] .workspace-body { animation: welcome-rise 300ms 1300ms var(--ease-out) backwards; }
+[data-welcoming] :is(.workspace-rail .shell-brand span,.mobile-brand) {
+  animation: welcome-in 160ms 1420ms backwards;
+}
+@keyframes welcome-in { from { opacity: 0; } }
+@keyframes welcome-out { to { opacity: 0; } }
+@keyframes welcome-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes welcome-glow { from { opacity: 0; transform: scale(.65) rotate(-25deg); } }
