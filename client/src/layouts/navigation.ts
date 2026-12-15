@@ -1,4 +1,4 @@
-import { Bell, BookOpen, ChartNoAxesCombined, Code2, Files, GraduationCap, LayoutDashboard, Library, Map, Trophy, Upload, UserCheck, Users, type LucideIcon } from "lucide-react";
+import { Bell, ChartNoAxesCombined, Code2, Files, GraduationCap, LayoutDashboard, Library, Map, Trophy, Upload, UserCheck, Users, type LucideIcon } from "lucide-react";
 export type Destination = { to: string; label: string; icon: LucideIcon; group: string; badge?: string };
 
 export function home(role: string) {
@@ -19,7 +19,6 @@ export function destinations(role: string) {
       add("Workspace", "Upload a lesson", "/upload-a-lesson", Upload);
     } else add("Workspace", "My progress", "/progress", ChartNoAxesCombined);
     add("Learning", "Learning paths", "/learning-paths", Map);
-    add("Learning", "Lessons", "/lessons", BookOpen);
     add("Learning", "Practice", "/challenges", Code2);
     if (role === "Student") add("Community", "Classrooms", "/classrooms", GraduationCap);
     add("Community", "Leaderboard", "/leaderboard", Trophy);
@@ -39,6 +38,6 @@ export function destinations(role: string) {
 export const notifications = { label: "Notifications", to: "/notifications", icon: Bell, group: "Workspace" };
 
 export function activeLink(path: string, links: Destination[]) {
-  if (path.startsWith("/learn/")) return links.find(link => link.to === "/learning-paths");
+  if (path.startsWith("/learn/") || path === "/lessons" || path.startsWith("/lessons/")) return links.find(link => link.to === "/learning-paths");
   return links.find(link => path === link.to || (link.to !== "/admin" && path.startsWith(link.to + "/")));
 }

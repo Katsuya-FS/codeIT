@@ -1,0 +1,49 @@
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(.workspace-route) { animation-duration: 250ms; animation-timing-function: var(--ease-out); }
+  ::view-transition-old(.workspace-route) { animation: workspace-out 180ms ease-in both; }
+  ::view-transition-new(.workspace-route) { animation: workspace-in 250ms var(--ease-out) both; }
+  @keyframes workspace-out { to { opacity: 0; transform: translateY(-4px); } }
+  @keyframes workspace-in { from { opacity: 0; transform: translateY(7px); } }
+}
+.page-skeleton {
+  display: grid; min-width: 0; gap: clamp(12px,2vw,24px); grid-template-columns: repeat(6,minmax(0,1fr));
+  align-content: start; pointer-events: none;
+}
+.route-content > .page-skeleton, .workspace-body .resource-placeholder > .page-skeleton:not(.skeleton-table) {
+  margin: var(--pad,24px) auto; width: min(1440px,calc(100% - 2 * var(--pad,24px)));
+}
+.page-skeleton i {
+  grid-column: 1/-1; border-radius: 16px; height: 56px; background-color: var(--soft-accent);
+  background-image: linear-gradient(105deg, transparent 34%, var(--highlight,#ffffff55) 50%, transparent 66%);
+  background-size: 300% 100%; animation: sweep 1.65s ease-in-out infinite;
+}
+@keyframes sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.page-skeleton .placeholder-title { width: min(76%,345px); height: 38px; }
+.page-skeleton .placeholder-subtitle { height: 36px; width: 53%; }
+.page-skeleton .placeholder-text { height: 15px; }
+.page-skeleton .placeholder-text:nth-child(odd) { width: 80%; }
+.page-skeleton .placeholder-hero, .page-skeleton .placeholder-panel { grid-column: span 3; height: 222px; }
+.page-skeleton .placeholder-stat, .page-skeleton .placeholder-card { grid-column: span 2; height: 110px; }
+.page-skeleton .placeholder-card { height: 164px; }
+.page-skeleton .placeholder-banner, .page-skeleton .placeholder-code { height: 250px; }
+.skeleton-progress .placeholder-panel { height: 350px; }
+.skeleton-reader { max-width: 980px; }
+.skeleton-table { gap: 10px; }
+.skeleton-studio { grid-template-columns: 220px 1fr; grid-template-rows: 100px minmax(100px,1fr) 25%; align-content: stretch; overflow: hidden; }
+.skeleton-studio i { grid-column: 2; height: 100%; }
+.skeleton-studio .placeholder-map { grid-area: 1/1/4/2; }
+.route-content > .skeleton-studio { min-height: calc(100dvh - var(--bar,72px) - 64px); }
+.workspace-body :is(.classroom-page,.teacher-submission-panel,.member-page,.studio-layout,.leaderboard table) {
+  animation: resource-in 220ms ease-out;
+}
+@container (max-width: 1020px) {
+  .skeleton-studio { grid-template-columns: minmax(0,1fr); }
+  .skeleton-studio i { grid-column: 1; }
+  .skeleton-studio .placeholder-map { display: none; }
+}
+@container (max-width: 760px) {
+  .page-skeleton:not(.skeleton-studio) i { grid-column: 1/-1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-skeleton i, .resource-content, .resource-placeholder { animation: none !important; }
+}

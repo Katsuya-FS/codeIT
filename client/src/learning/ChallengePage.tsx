@@ -6,6 +6,7 @@ import { tracks, type ChallengeProgress } from "../learningPath";
 import { EmptyState, Skeleton } from "../Feedback";
 import CodingTutor from "../CodingTutor";
 import type { PracticeLanguage } from "../ChallengeEditor";
+import { LanguageSelect } from "../components/LanguageSelect";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { type CompletionCelebration, progressReward, progressSnapshot, stageLabel } from "./achievements";
 import { Assessment, diagnostic, type Grade, type Comparison } from "./Assessment";
@@ -396,7 +397,7 @@ export default function ChallengePage({
     );
   const origin = searchParams.get("fromLesson");
   const fromLesson = origin && /^[a-zA-Z0-9_-]{1,80}$/.test(origin) ? origin : undefined;
-  const back = fromLesson ? "/lessons/" + fromLesson : "/learn/" + language;
+  const back = fromLesson ? "/lessons/" + fromLesson : "/learning-paths?language=" + language;
   const track = tracks.find(track => track.slug === language)!;
   const next = items.find(task => task.id !== selected?.id && !task.completed && task.sequence > (selected?.sequence ?? 0)) ??
     items.find(task => task.id !== selected?.id && !task.completed);
@@ -412,18 +413,14 @@ export default function ChallengePage({
       <Link to={back} aria-label={fromLesson ? "Back to lesson" : "Back to " + track.name + " path"}>
         <ArrowLeft size={17}/><span>{fromLesson ? "Back to lesson" : track.name + " path"}</span>
       </Link>
-      <label><img src={track.logo} alt="" width={21} height={21}/>
-        <select value={language} aria-label="Programming language" onChange={e => setSearchParams({language:e.target.value})}>
-          {tracks.map(t => <option key={t.slug} value={t.slug}>{t.name}</option>)}
-        </select>
-      </label>
+      <LanguageSelect value={language} onChange={language => setSearchParams({ language })} />
       <span className="studio-position">{selected && "Challenge " + selected.sequence + " of " + items.length}</span>
       <button className="quiet-btn map-trigger" onClick={() => setPanel("map")} aria-haspopup="dialog"><List size={18}/>Challenges</button>
       <button className="quiet-btn focus-trigger" aria-pressed={focusMode} onClick={() => setFocusMode(!focusMode)}>
         {focusMode ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}{focusMode ? "Show journey" : "Focus mode"}
       </button>
     </div>
-    {catalog?.language !== language ? <Skeleton label="Loading challenges" rows={6}/> : catalog.error ?
+    {catalog?.language !== language ? <Skeleton label="Loading challenges" layout="studio" /> : catalog.error ?
       <div role="alert">{catalog.error} <button className="text-button" onClick={() => { setCatalog(undefined); setCatalogAttempt(n => n+1); }}>Retry</button></div>
       : !selected ? <EmptyState>No challenges available. Try another language.</EmptyState> :
       <div className="studio-layout">

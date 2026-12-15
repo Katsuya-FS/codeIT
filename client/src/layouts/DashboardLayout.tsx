@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Bell, Braces, ChevronRight, Menu, MessageSquare, PanelLeft, Search, X } from "lucide-react";
 import { DashboardContext, useDashboard, useDashboardData, type Session } from "../dashboard/useDashboard";
@@ -17,10 +17,26 @@ function Sidebar({ collapsed, toggle, close, support }: {
   const { pathname } = useLocation();
   const links = destinations(user.role);
   const active = activeLink(pathname, links);
+  const nav = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const list = nav.current;
+    const item = list?.querySelector<HTMLElement>("[aria-current]");
+    if (!list || !item) return;
+    const measure = () => {
+      list.style.setProperty("--active-top", item.offsetTop + "px");
+      list.style.setProperty("--active-height", item.offsetHeight + "px");
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    observer.observe(item);
+    return () => observer.disconnect();
+  }, [pathname, collapsed]);
   return <div className="rail-content">
     <Link to={home(user.role)} className="shell-brand" aria-label="CodeIT dashboard" onClick={close}>
       <span><Braces size={22} /></span><strong>code<b>IT</b></strong></Link>
-    <nav aria-label="Workspace navigation">
+    <nav ref={nav} aria-label="Workspace navigation">
+      {active && <div className="rail-highlight" aria-hidden="true" />}
       {[...new Set(links.map(link => link.group))].map(group => <div className="rail-group" key={group}>
         <h2>{group}</h2>
         {links.filter(link => link.group === group).map(link => {
@@ -34,7 +50,7 @@ function Sidebar({ collapsed, toggle, close, support }: {
     </nav>
     <div className="rail-foot">
       <button className="conversation-launch-button" onClick={support} title="Help and support" aria-label="Help and support" aria-haspopup="dialog">
-        <MessageSquare size={18} aria-hidden="true"/>Help &amp; support
+        <MessageSquare size={18} aria-hidden="true"/><span>Help &amp; support</span>
       </button>
       <button className="rail-toggle" onClick={toggle} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
         <PanelLeft size={18}/><span>Collapse sidebar</span>
@@ -116,8 +132,9 @@ function Shell({ children, logout }: { children: ReactNode; logout: () => void }
   }, []);
   useEffect(() => {
     const dialog = drawer.current;
-    if (panel === "drawer") dialog?.showModal();
-    return () => dialog?.close();
+    if (!dialog) return;
+    if (panel === "drawer") dialog.showModal();
+    else if (dialog.open) dialog.close();
   }, [panel]);
   useEffect(() => {
     const group = header.current?.querySelector<HTMLElement>(`[data-panel="${panel}"]`);
@@ -175,7 +192,7 @@ function Shell({ children, logout }: { children: ReactNode; logout: () => void }
     <dialog ref={drawer} className="shell-dialog rail-drawer" aria-label="Navigation" onCancel={close}
       onClick={event => { if (event.target === drawer.current) close(); }}>
       <button className="shell-icon drawer-close" aria-label="Close navigation" onClick={close}><X /></button>
-      {panel === "drawer" && <Sidebar collapsed={false} close={close} toggle={close} support={support} />}
+      {!desktop && <Sidebar collapsed={false} close={close} toggle={close} support={support} />}
     </dialog>
     <CodeITSupport role={user.role} token={token} open={panel === "support"} onClose={close} />
     {panel === "titles" && <TitleSelector close={close} saved={message => { close(); setTitleNotice(message); }} />}

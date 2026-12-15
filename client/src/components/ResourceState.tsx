@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Skeleton } from "../Feedback";
+import { Skeleton, type SkeletonLayout } from "../Feedback";
 
 // Keep only the lightweight placeholder mounted during the exit animation.
-export function ResourceState({ loading, label, rows = 3, children }: {
-  loading: boolean; label: string; rows?: number; children: ReactNode;
+export function ResourceState({ loading, label, rows = 3, layout, children }: {
+  loading: boolean; label: string; rows?: number; layout?: SkeletonLayout; children: ReactNode;
 }) {
   const [placeholder, setPlaceholder] = useState(loading);
   useEffect(() => {
@@ -18,7 +18,7 @@ export function ResourceState({ loading, label, rows = 3, children }: {
   }, [loading, placeholder]);
   return <div className="resource-state" aria-busy={loading}>
     {(loading || placeholder) && <div className="resource-placeholder" aria-hidden={!loading}>
-      <Skeleton label={label} rows={rows} />
+      <Skeleton label={label} rows={rows} layout={layout} />
     </div>}
     {!loading && <div className="resource-content">{children}</div>}
   </div>;

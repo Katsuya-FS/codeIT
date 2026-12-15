@@ -1,4 +1,6 @@
-import { activities, milestones } from './journey';
+import { activities } from './journey';
+import { badgeMilestones } from '../gamification/badges';
+import { documentation } from './documentation';
 import { lessons as fundamentals } from './fundamentals-v1/lessons';
 import { publishedLessonCount, studentSummary } from './student-summary';
 import { courseModuleLanguage } from './course-language';
@@ -67,7 +69,10 @@ export class LearningService {
       ORDER BY next_module.sequence ASC, next_lesson.sequence ASC LIMIT 1`, [lesson.module.sequence, lesson.module.sequence, lesson.sequence]);
     return {
       id: lesson.id, title: lesson.title, module: { id: lesson.module.id, title: lesson.module.title }, version,
-      guide: unit ? { ...unit.details, ...activities(unit), sequence: unit.sequence, language: unit.language, exercises } : undefined,
+      guide: unit ? {
+        ...unit.details, ...activities(unit), sequence: unit.sequence, language: unit.language, exercises,
+        documentation: documentation(unit.language, unit.sequence),
+      } : undefined,
       attachment: attachment ? { fileName: attachment.fileName, url: `/lessons/${lesson.id}/file` } : null,
       nextLesson: nextLesson ? { id: nextLesson.id, title: nextLesson.title } : null,
     };
@@ -103,11 +108,11 @@ export class LearningService {
     const rows = await this.completions.find({ where: { studentUserId: userId }, relations: { lessonVersion: { lesson: { module: true } } }, order: { completedAt: 'DESC' } });
     const summary = await studentSummary(this.dataSource, userId);
     const [availableChallenges] = await this.dataSource.query("SELECT COUNT(*) AS total FROM `CodingChallenges` WHERE status = 'published'");
-    const challenges = await this.dataSource.query('SELECT challenge.id, challenge.title, completion.completed_at AS completedAt FROM `StudentChallengeCompletions` completion INNER JOIN `CodingChallenges` challenge ON challenge.id = completion.challenge_id WHERE completion.student_user_id = ? ORDER BY completion.completed_at DESC', [userId]);
+    const challenges = await this.dataSource.query('SELECT challenge.id, challenge.title, challenge.language, completion.completed_at AS completedAt FROM `StudentChallengeCompletions` completion INNER JOIN `CodingChallenges` challenge ON challenge.id = completion.challenge_id WHERE completion.student_user_id = ? ORDER BY completion.completed_at DESC', [userId]);
     const { currentLevelExp } = summary;
     return {
-      completedLessons: rows.map((row) => ({ lessonId: row.lessonVersion.lesson.id, lessonTitle: row.lessonVersion.lesson.title, moduleTitle: row.lessonVersion.lesson.module.title, version: row.lessonVersion.versionNumber, completedAt: row.completedAt })),
-      milestones: milestones(rows.map(row => row.lessonVersion.lesson.id), challenges.map((row: { id: string }) => row.id)),
+      completedLessons: rows.map((row) => ({ lessonId: row.lessonVersion.lesson.id, lessonTitle: row.lessonVersion.lesson.title, language: courseModuleLanguage(row.lessonVersion.lesson.module.title), moduleTitle: row.lessonVersion.lesson.module.title, version: row.lessonVersion.versionNumber, completedAt: row.completedAt })),
+      milestones: badgeMilestones(rows.map(row => row.lessonVersion.lesson.id), challenges.map((row: { id: string }) => row.id)),
       completedChallenges: challenges,
       ...summary, availableChallengeCount: Number(availableChallenges.total), nextLevelExp: 100, expToNextLevel: 100 - currentLevelExp,
       levelProgressPercent: currentLevelExp,

@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
+import { FeaturedBadges1795004000000 } from './migrations/1795004000000-FeaturedBadges';
 import { ProgrammingFundamentals1795003000000 } from './migrations/1795003000000-ProgrammingFundamentals';
 import { StudentTitles1795002000000 } from './migrations/1795002000000-StudentTitles';
 import { SubmissionOwners1795001000000 } from './migrations/1795001000000-SubmissionOwners';
@@ -35,7 +36,7 @@ export function createDataSource(env: ServerEnvironment) {
     type: 'mysql', host: env.DB_HOST, port: env.DB_PORT, username: env.DB_USERNAME,
     password: env.DB_PASSWORD, database: env.DB_DATABASE,
     entities: [Role, UserAccount, StudentProfile, TeacherProfile, RoleChangeRequest, RefreshSession, CourseModule, Lesson, LessonVersion, LessonCompletion],
-    migrations: [InitialIdentity1763400000000, TeacherApproval1794960000000, Curriculum1794961000000, StarterCurriculum1794962000000, SampleLearningAndChallenges1794963000000, HiddenChallengeCases1794964000000, StudentPointsAndChallengeProgress1794965000000, Classrooms1794966000000, TeacherLessonSubmissions1794967000000, UserProfiles1794968000000, ClassroomLessonPosts1794969000000, ClassroomQuizzes1794970000000, MultilingualChallenges1794971000000, PythonAndCSharpLessons1794972000000, AdminAndSuperAdmin1795000000000, SubmissionOwners1795001000000, StudentTitles1795002000000, ProgrammingFundamentals1795003000000], synchronize: false, migrationsRun: false,
+    migrations: [InitialIdentity1763400000000, TeacherApproval1794960000000, Curriculum1794961000000, StarterCurriculum1794962000000, SampleLearningAndChallenges1794963000000, HiddenChallengeCases1794964000000, StudentPointsAndChallengeProgress1794965000000, Classrooms1794966000000, TeacherLessonSubmissions1794967000000, UserProfiles1794968000000, ClassroomLessonPosts1794969000000, ClassroomQuizzes1794970000000, MultilingualChallenges1794971000000, PythonAndCSharpLessons1794972000000, AdminAndSuperAdmin1795000000000, SubmissionOwners1795001000000, StudentTitles1795002000000, ProgrammingFundamentals1795003000000, FeaturedBadges1795004000000], synchronize: false, migrationsRun: false,
     charset: 'utf8mb4', timezone: 'Z', extra: { connectionLimit: 10 },
   });
 }

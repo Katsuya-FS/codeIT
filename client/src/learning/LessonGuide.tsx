@@ -1,3 +1,4 @@
+import type { Documentation } from "./LessonArticle";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, BriefcaseBusiness, Check, CheckCheck, ChevronLeft, ChevronRight, CodeXml, Compass, Copy, Flag, Lightbulb, List, Play, RotateCcw, TriangleAlert } from "lucide-react";
 import type { Exercise } from "../learningPath";
@@ -5,6 +6,7 @@ import { PracticeLinks } from "./LearningJourney";
 
 type Question = { prompt: string; options: string[]; correct: number; explanation: string };
 export type Guide = {
+  documentation?: Documentation;
   sequence: number; title: string; language: string; objective: string; scenario: string;
   concept: string; syntax: string; code: string; input?: string; output: string; trace: string[];
   mistake: string; practice: string; checks: [string, string][]; exercises: Exercise[];
@@ -17,10 +19,10 @@ const steps = [
   { name: "Check yourself", icon: CheckCheck }, { name: "Practice", icon: Flag },
 ];
 
-function read(key: string) {
+export function read(key: string) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
-function remember(key: string, value: string) {
+export function remember(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* Reading still works without storage. */ }
 }
 
@@ -80,7 +82,7 @@ function ExecutionWalkthrough({ unit }: { unit: Guide }) {
   </>;
 }
 
-function KnowledgeCheck({ questions }: { questions: Question[] }) {
+export function KnowledgeCheck({ questions }: { questions: Question[] }) {
   const [current, select] = useState(0);
   const [answers, setAnswers] = useState<Record<number, { choice?: number; checked?: boolean; show?: boolean }>>({});
   const q = questions[current];

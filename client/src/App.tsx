@@ -1,6 +1,6 @@
 import { tracks, type Exercise } from "./learningPath";
 import type { CompletionCelebration } from "./learning/achievements";
-import { Checkpoints, EmptyState, Skeleton } from "./Feedback";
+import { Checkpoints, EmptyState, Skeleton, routeLayout } from "./Feedback";
 import { SwipeRow } from "./SwipeRow";
 import SkillMap from "./SkillMap";
 import DashboardLayout from "./layouts/DashboardLayout";
@@ -64,14 +64,13 @@ const AdminDashboard = lazy(() => import("./dashboard/AdminDashboard"));
 const ManagementPage = lazy(() => import("./admin/ManagementPage"));
 const SubmissionReviewPage = lazy(() => import("./admin/SubmissionReviewPage"));
 const PathsPage = lazy(() => import("./learning/LearningPages").then(module => ({ default: module.PathsPage })));
-const LessonsPage = lazy(() => import("./learning/LearningPages").then(module => ({ default: module.LessonsPage })));
 const ProgressPage = lazy(() => import("./learning/LearningPages").then(module => ({ default: module.ProgressPage })));
 
 type User = { id: string; displayName: string; email: string; role: string };
 const api = import.meta.env.VITE_API_URL ?? "http://localhost:3000/api/v1";
 
 export default function App() {
-  const { pathname, hash } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
@@ -125,7 +124,7 @@ export default function App() {
   };
   const canUpload = user?.role === "Teacher" || user?.role === "Super Admin";
   const content = (
-      <RouteContent><Suspense fallback={<Skeleton label="Loading page" />}><Routes>
+      <RouteContent workspace={!!user}><Suspense fallback={<Skeleton label="Loading page" layout={routeLayout(pathname)} />}><Routes>
         <Route
           path="/login"
           element={
@@ -208,12 +207,11 @@ export default function App() {
           }
         />
         <Route path="/dashboard" element={<Navigate replace to={user ? home(user.role) : "/login"} />} />
-        <Route path="/my-learning" element={hash === "#curriculum" && superAdmin ? <Navigate replace to="/admin/lessons" /> : hash === "#curriculum" ? <Navigate replace to="/lessons" /> :
-          hash === "#learning-paths" ? <Navigate replace to="/learning-paths" /> :
+        <Route path="/my-learning" element={hash === "#curriculum" && superAdmin ? <Navigate replace to="/admin/lessons" /> : hash === "#curriculum" || hash === "#learning-paths" ? <Navigate replace to="/learning-paths" /> :
           user?.role === "Student" ? <StudentDashboard /> : <Navigate replace to={user ? home(user.role) : "/login"} />} />
         <Route path="/teaching" element={user?.role === "Teacher" ? <TeacherDashboard /> : <Navigate replace to="/dashboard" />} />
         <Route path="/learning-paths" element={learner ? <PathsPage /> : <Navigate replace to="/dashboard" />} />
-        <Route path="/lessons" element={learner ? <LessonsPage /> : <Navigate replace to="/dashboard" />} />
+        <Route path="/lessons" element={learner ? <Navigate replace to={{ pathname: "/learning-paths", search, hash }} /> : <Navigate replace to="/dashboard" />} />
         <Route path="/progress" element={user?.role === "Student" ? <ProgressPage /> : <Navigate replace to="/dashboard" />} />
         <Route path="/notifications" element={user ? <main className="dashboard"><h1>Notifications</h1><div className="glass-panel"><AttentionList full /></div></main> : <Navigate replace to="/login" />} />
         <Route path="/admin" element={!admin ? <Navigate replace to="/dashboard" /> :
@@ -224,7 +222,7 @@ export default function App() {
               ? <ManagementPage key={view} view={view}/> : <Navigate replace to="/dashboard" />} />)}
         <Route path="/admin/submissions/:id" element={superAdmin ? <SubmissionReviewPage key={pathname}/> : <Navigate replace to="/dashboard" />} />
         <Route path="/" element={["#continue", "#curriculum", "#learning-paths"].includes(hash) ? <Navigate replace to={"/my-learning" + hash} /> : <LandingPage />} />
-        <Route path="/learn/:slug" element={<TrackPage student={user?.role === "Student"} ready={sessionReady} token={accessToken} />} />
+        <Route path="/learn/:slug" element={<TrackPage learner={learner} token={accessToken} />} />
         <Route path="/leaderboard" element={<OverallLeaderboard ready={sessionReady} role={user?.role} viewerId={user?.id} />} />
         <Route path="*" element={<Navigate replace to="/" />} />
       </Routes></Suspense></RouteContent>
@@ -1906,7 +1904,7 @@ function ClassroomPage({
   if (!loaded)
     return (
       <main className="classroom-page">
-        <Skeleton label="Loading classrooms…" />
+        <Skeleton label="Loading classrooms…" layout="cards" />
       </main>
     );
   if (classroomError) return <main className="classroom-page teaching-page">
@@ -2170,12 +2168,15 @@ function TeacherLessonSubmissionPanel({
   const [moduleId, setModuleId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!token) return;
+    const controller = new AbortController();
     void Promise.all([
-      apiFetch("/teacher/lesson-submissions/modules"),
-      apiFetch("/teacher/lesson-submissions"),
+      apiFetch("/teacher/lesson-submissions/modules", { signal: controller.signal }),
+      apiFetch("/teacher/lesson-submissions", { signal: controller.signal }),
     ])
       .then(async ([moduleResponse, submissionResponse]) => {
         if (!moduleResponse.ok || !submissionResponse.ok)
@@ -2184,19 +2185,15 @@ function TeacherLessonSubmissionPanel({
           moduleResponse.json() as Promise<SubmissionModule[]>,
           submissionResponse.json() as Promise<TeacherSubmission[]>,
         ]);
+        if (controller.signal.aborted) return;
         setModules(moduleRows);
         setSubmissions(submissionRows);
         setModuleId(moduleRows[0]?.id ?? "");
       })
-      .catch((error: unknown) =>
-        setNotice(
-          error instanceof Error
-            ? error.message
-            : "Could not load lesson submission options.",
-        ),
-      )
-      .finally(() => setLoaded(true));
-  }, [token, setNotice]);
+      .catch(() => { if (!controller.signal.aborted) setLoadFailed(true); })
+      .finally(() => { if (!controller.signal.aborted) setLoaded(true); });
+    return () => controller.abort();
+  }, [token, attempt]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -2236,6 +2233,9 @@ function TeacherLessonSubmissionPanel({
       setBusy(false);
     }
   }
+  if (!loaded) return <Skeleton label="Loading submissions" layout="table" />;
+  if (loadFailed) return <p role="alert">Could not load lesson submission options. <button className="text-button"
+    onClick={() => { setLoaded(false); setLoadFailed(false); setAttempt(n => n + 1); }}>Retry</button></p>;
   return (
     <section className="panel teacher-submission-panel">
       <div className="admin-section-heading">
@@ -2320,7 +2320,6 @@ function TeacherLessonSubmissionPanel({
           <h3>Your submissions</h3>
           <span>{submissions.length}</span>
         </div>
-        {!loaded && <p className="admin-empty">Loading submissions…</p>}
         {loaded && !submissions.length && (
           <EmptyState>Choose a module and attach a PDF to submit your first lesson.</EmptyState>
         )}

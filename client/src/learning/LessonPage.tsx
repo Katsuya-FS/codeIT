@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowRight, Check } from "lucide-react";
 import { Skeleton } from "../Feedback";
 import { apiFetch } from "../api";
 import { languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "../learningPath";
-import { LessonGuide, type Guide } from "./LessonGuide";
+import { LessonReader } from "./LessonArticle";
+import type { Guide } from "./LessonGuide";
 import { progressReward, progressSnapshot, type CompletionCelebration } from "./achievements";
 
 type LessonDetail = {
@@ -29,10 +30,13 @@ export default function LessonPage({
   onCelebrate: (celebration: CompletionCelebration) => void;
 }) {
   const { id } = useParams();
+  const { state: origin } = useLocation();
+  const fromLessons = typeof origin?.lessonSearch === "string";
   const [lesson, setLesson] = useState<LessonDetail | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [pdfUrl, setPdfUrl] = useState("");
+  const [pdfAttempt, setPdfAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const state = useLearningPath(token, student);
   const [saved, setSaved] = useState(false);
@@ -50,37 +54,37 @@ export default function LessonPage({
     setFailed(false);
     setLesson(null);
     setSaved(false);
-    setPdfUrl("");
-    let active = true;
-    let objectUrl = "";
-    void apiFetch(`/lessons/${id}`)
-      .then(async (response) => {
+    const controller = new AbortController();
+    void apiFetch(`/lessons/${id}`, { signal: controller.signal })
+      .then(async response => {
         if (!response.ok) throw new Error("This lesson is not available.");
         const data = (await response.json()) as LessonDetail;
-        if (active) setLesson(data);
-        if (data.attachment) {
-          const fileResponse = await apiFetch(data.attachment.url);
-          if (!fileResponse.ok)
-            throw new Error("Could not load the lesson PDF.");
-          objectUrl = URL.createObjectURL(await fileResponse.blob());
-          if (active) setPdfUrl(objectUrl);
-          else URL.revokeObjectURL(objectUrl);
-        }
+        if (!controller.signal.aborted) setLesson(data);
       })
-      .catch((error) => {
-        if (active) setFailed(true);
-        if (active)
-          setNotice(
-            error instanceof Error
-              ? error.message
-              : "Unable to load this lesson.",
-          );
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
       });
+    return () => controller.abort();
+  }, [id, token, attempt]);
+
+  const attachment = lesson?.attachment?.url;
+  useEffect(() => {
+    if (!attachment) return;
+    const controller = new AbortController();
+    let objectUrl = "";
+    setPdfUrl("");
+    void apiFetch(attachment, { signal: controller.signal }).then(async response => {
+      if (!response.ok) throw new Error();
+      const blob = await response.blob();
+      if (controller.signal.aborted) return;
+      objectUrl = URL.createObjectURL(blob);
+      setPdfUrl(objectUrl);
+    }).catch(() => { if (!controller.signal.aborted) setPdfUrl("failed"); });
     return () => {
-      active = false;
+      controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [id, token, setNotice, attempt]);
+  }, [attachment, pdfAttempt]);
   async function markComplete() {
     if (!token || !lesson) return;
     setBusy(true);
@@ -128,10 +132,11 @@ export default function LessonPage({
         </div>
       </main>
     );
-  if (!lesson)
+  if (!lesson || state.loading)
     return (
-      <main className="page-content">
-        {failed ? <button className="button button-secondary" onClick={() => setAttempt(n => n + 1)}>Retry lesson</button> : <Skeleton label="Loading lesson" />}
+      <main className="lesson-page">
+        {failed && !state.loading ? <p role="alert">This lesson could not load. <button className="button button-secondary"
+          onClick={() => setAttempt(n => n + 1)}>Retry lesson</button></p> : <Skeleton label="Loading lesson" layout="reader" />}
       </main>
     );
   const actions = (<div className="lesson-actions">
@@ -155,16 +160,17 @@ export default function LessonPage({
           <Link
             className="button button-secondary"
             to={`/lessons/${next.id}`}
+            state={fromLessons ? origin : undefined}
           >
             Next lesson: {next.title} <ArrowRight size={16} />
           </Link>
         )}
-        {track && path.finished && <Link className="button button-secondary" to={"/learn/" + track.slug}>View completed path <ArrowRight size={16}/></Link>}
+        {track && path.finished && <Link className="button button-secondary" to={"/learning-paths?language=" + track.slug}>View completed path <ArrowRight size={16}/></Link>}
       </div>);
   return (
-    <main className="lesson-page">
-      <Link to={track ? "/learn/" + track.slug : "/my-learning"} className="back-link">
-        ← {track ? "Back to " + track.name + " path" : "Back to learning"}
+    <main className="lesson-page resource-content">
+      <Link to={fromLessons ? { pathname: "/learning-paths", search: origin.lessonSearch } : track ? "/learning-paths?language=" + track.slug : "/learning-paths"} className="back-link">
+        ← {fromLessons || !track ? "Back to learning paths" : "Back to " + track.name + " path"}
       </Link>
       <header className="reader-heading"><p className="eyebrow">{lesson.module.title}{track && position >= 0 && ` · Lesson ${position + 1} of ${path.total}`}</p>
       <h1>{lesson.guide?.title ?? lesson.title}</h1>
@@ -172,7 +178,7 @@ export default function LessonPage({
       {track && completed && path.total > 0 && <PathMeter name={track.name} count={path.count} total={path.total}/>}
       </header>
       <LearningFeedback state={state} student={student}/>
-      {lesson.guide ? <LessonGuide key={lesson.version.id} unit={lesson.guide}
+      {lesson.guide ? <LessonReader key={lesson.version.id} unit={lesson.guide}
         lessonId={lesson.id} versionId={lesson.version.id} userId={userId!} actions={actions}
         solved={new Set(state.progress.data?.completedChallenges.map(task => task.id))} /> :
         <article className="lesson-body">{lesson.version.content}</article>}
@@ -185,21 +191,22 @@ export default function LessonPage({
             </div>
             <a
               className="button button-secondary"
-              href={pdfUrl || undefined}
+              href={pdfUrl && pdfUrl !== "failed" ? pdfUrl : undefined}
               target="_blank"
               rel="noreferrer"
             >
               Open PDF
             </a>
           </div>
-          {pdfUrl ? (
+          {pdfUrl === "failed" ? <p role="alert">PDF unavailable. <button className="text-button"
+            onClick={() => setPdfAttempt(n => n + 1)}>Retry PDF</button></p> : pdfUrl ? (
             <iframe
               className="lesson-pdf-preview"
               src={pdfUrl}
               title={`Lesson material: ${lesson.attachment.fileName}`}
             />
           ) : (
-            <p className="admin-empty">Loading lesson PDF…</p>
+            <Skeleton label="Loading lesson PDF" />
           )}
         </section>
       )}

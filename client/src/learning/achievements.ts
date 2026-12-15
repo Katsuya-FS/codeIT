@@ -8,16 +8,18 @@ export type CompletionCelebration = {
   levelUp?: number; unlockedTitle?: string; badges?: string[]; project?: boolean;
 };
 
-export function badges({ lessonCount, challengeCount, project }: Milestones) {
-  return [
-    { name: "First Steps", icon: Sprout, earned: lessonCount >= 1, goal: "Complete your first lesson" },
-    { name: "First Solution", icon: CodeXml, earned: challengeCount >= 1, goal: "Solve your first challenge" },
-    { name: "Knowledge Explorer", icon: Compass, earned: lessonCount >= 5, goal: "Complete 5 lessons" },
-    { name: "Problem Solver", icon: Puzzle, earned: challengeCount >= 5, goal: "Solve 5 challenges" },
-    { name: "Fundamentals Scholar", icon: GraduationCap, earned: lessonCount >= 10, goal: "Complete all 10 lessons" },
-    { name: "Project Builder", icon: Package, earned: project, goal: "Complete the inventory project" },
-    { name: "Language Champion", icon: Crown, earned: lessonCount >= 10 && challengeCount >= 15, goal: "Complete 10 lessons and 15 challenges" },
-  ];
+export const badgeCatalog = [
+  { key: "first-steps", name: "First Steps", icon: Sprout, goal: "Complete your first lesson", achievement: "First lesson completed" },
+  { key: "first-solution", name: "First Solution", icon: CodeXml, goal: "Solve your first challenge", achievement: "First challenge solved" },
+  { key: "knowledge-explorer", name: "Knowledge Explorer", icon: Compass, goal: "Complete 5 lessons", achievement: "5 lessons completed" },
+  { key: "problem-solver", name: "Problem Solver", icon: Puzzle, goal: "Solve 5 challenges", achievement: "5 challenges solved" },
+  { key: "fundamentals-scholar", name: "Fundamentals Scholar", icon: GraduationCap, goal: "Complete all 10 lessons", achievement: "All 10 lessons completed" },
+  { key: "project-builder", name: "Project Builder", icon: Package, goal: "Complete the inventory project", achievement: "Inventory project completed" },
+  { key: "language-champion", name: "Language Champion", icon: Crown, goal: "Complete 10 lessons and 15 challenges", achievement: "10 lessons and 15 challenges completed" },
+];
+
+export function badges({ earnedBadgeKeys = [] }: Milestones) {
+  return badgeCatalog.map(badge => ({ ...badge, earned: earnedBadgeKeys.includes(badge.key) }));
 }
 
 export async function progressSnapshot(): Promise<Progress | null> {

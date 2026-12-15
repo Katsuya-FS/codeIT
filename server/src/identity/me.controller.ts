@@ -1,14 +1,21 @@
 import { selectTitle } from '../gamification/level-titles';
+import { featuredLimit, profileBadges, saveBadges } from '../gamification/badges';
 import { route } from '../http/route';
 import { studentSummary } from '../learning/student-summary';
 import { BadRequestException, NotFoundException } from '../http/errors';
-import { IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { DataSource } from 'typeorm';
 import { UserAccount } from './entities/user-account.entity';
 
 class UpdateTitleDto {
   @ValidateIf((_, value) => value !== null)
   @IsString() @MaxLength(40) titleId!: string | null;
+}
+
+class UpdateBadgesDto {
+  @IsArray() @ArrayMaxSize(featuredLimit) @ArrayUnique()
+  @IsString({ each: true }) @MaxLength(64, { each: true })
+  badgeIds!: string[];
 }
 
 class UpdateProfileDto {
@@ -22,9 +29,14 @@ export class MeController {
   async getProfile(user: UserAccount) {
     const profile = { id: user.id, email: user.email, displayName: user.displayName, bio: user.bio ?? '', role: user.roleName };
     if (user.roleName !== 'Student') return profile;
-    const { level, total, completedChallengeCount, totalPoints, currentLevelExp, titles } = await studentSummary(this.db, user.id);
-    return { ...profile, titles, summary: { level, completedLessonCount: total, completedChallengeCount,
+    const [{ level, total, completedChallengeCount, totalPoints, currentLevelExp, titles }, badges] =
+      await Promise.all([studentSummary(this.db, user.id), profileBadges(this.db, user.id, true)]);
+    return { ...profile, ...badges, titles, summary: { level, completedLessonCount: total, completedChallengeCount,
       totalPoints, currentLevelExp, activeTitleId: titles.activeTitleId } };
+  }
+
+  updateBadges(user: UserAccount, body: UpdateBadgesDto) {
+    return saveBadges(this.db, user.id, body.badgeIds);
   }
 
   async updateTitle(user: UserAccount, body: UpdateTitleDto) {
@@ -51,6 +63,7 @@ export class MeController {
 export const meRoutes = (controller: MeController) => [
   route('GET', '/me', { auth: true, headers: { 'Cache-Control': 'private, no-store' } }, ({ user }) => controller.getProfile(user())),
   route('PATCH', '/me/title', { auth: ['Student'] }, async ({ user, dto }) => controller.updateTitle(user(), await dto(UpdateTitleDto))),
+  route('PATCH', '/me/badges', { auth: ['Student'] }, async ({ user, dto }) => controller.updateBadges(user(), await dto(UpdateBadgesDto))),
   route('PATCH', '/me/profile', { auth: true }, async ({ user, dto }) => controller.updateProfile(user(), await dto(UpdateProfileDto))),
 ];
 
@@ -61,11 +74,12 @@ export class PublicProfilesController {
     const [profile] = await this.db.query("SELECT id, display_name AS displayName, bio, role_name AS role FROM UserAccounts WHERE id = ? AND status = 'active' AND role_name IN ('Student','Teacher') LIMIT 1", [id]);
     if (!profile) throw new NotFoundException('Profile not found.');
     if (profile.role !== "Student") return profile;
-    const { level, total, completedChallengeCount, titles } = await studentSummary(this.db, profile.id);
-    return { ...profile, summary: { level, activeTitleId: titles.activeTitleId, completedLessonCount: total, completedChallengeCount } };
+    const [{ level, total, completedChallengeCount, titles }, { featuredBadgeIds }] =
+      await Promise.all([studentSummary(this.db, profile.id), profileBadges(this.db, profile.id, false)]);
+    return { ...profile, featuredBadgeIds, summary: { level, activeTitleId: titles.activeTitleId, completedLessonCount: total, completedChallengeCount } };
   }
 }
 
 export const publicProfilesRoutes = (controller: PublicProfilesController) => [
-  route('GET', '/profiles/:id', { auth: true }, ({ param }) => controller.getPublicProfile(param('id'))),
+  route('GET', '/profiles/:id', { auth: true, headers: { 'Cache-Control': 'private, no-store' } }, ({ param }) => controller.getPublicProfile(param('id'))),
 ];

@@ -1,10 +1,11 @@
 import { type ReactNode, useState } from "react";
-import { ArrowRight, Bell, BookOpen, CheckCircle2, ChevronRight, Code2, type LucideIcon } from "lucide-react";
-import { Link } from "react-router-dom";
+import { ArrowRight, Bell, BookOpen, CheckCircle2, ChevronDown, ChevronRight, Code2, ListChecks, type LucideIcon } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
 import { EmptyState } from "../Feedback";
 import { ResourceState } from "../components/ResourceState";
 import { SwipeRow } from "../SwipeRow";
-import type { Progress } from "../learningPath";
+import { LanguageSelect } from "../components/LanguageSelect";
+import { tracks, type Progress } from "../learningPath";
 import { useDashboard } from "./useDashboard";
 
 export function Panel({ title, to, children }: { title: string; to?: string; children: ReactNode }) {
@@ -46,13 +47,59 @@ export function AttentionList({ full = false }: { full?: boolean }) {
 }
 
 export function History({ data, full = false }: { data: Progress; full?: boolean }) {
-  const [limit, setLimit] = useState(25);
+  const [params, setParams] = useSearchParams();
   const entries = [
-    ...data.completedLessons.map(row => ({ id: row.lessonId, title: row.lessonTitle, date: row.completedAt, icon: BookOpen, label: "Lesson" })),
-    ...(data.completedChallenges ?? []).map(row => ({ id: row.id, title: row.title, date: row.completedAt, icon: Code2, label: "Challenge" })),
+    ...data.completedLessons.map(row => ({ id: row.lessonId, title: row.lessonTitle, date: row.completedAt,
+      language: row.language ?? "general", icon: BookOpen, label: "Lesson" })),
+    ...(data.completedChallenges ?? []).map(row => ({ id: row.id, title: row.title, date: row.completedAt,
+      language: row.language ?? "general", icon: Code2, label: "Challenge" })),
   ].sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
-  return entries.length ? <>{entries.slice(0, full ? limit : 3).map(({ id, title, date, icon: Icon, label }) =>
-    <div className="dash-row" key={label + id + date}><Icon size={18} /><span>{title}<small>{label} · {new Date(date).toLocaleDateString()}</small></span><CheckCircle2 size={17} /></div>)}
-    {full && limit < entries.length && <button className="text-button" onClick={() => setLimit(value => value + 25)}>Show earlier completions</button>}</>
-    : <EmptyState>Your first completion will appear here. <Link to="/learning-paths">Choose a language</Link></EmptyState>;
+  if (!entries.length) return <EmptyState>Your first completion will appear here. <Link to="/learning-paths">Choose a language</Link></EmptyState>;
+
+  const rawType = full && params.get("activity");
+  const type = rawType === "lesson" || rawType === "challenge" ? rawType : "all";
+  const Activity = type === "lesson" ? BookOpen : type === "challenge" ? Code2 : ListChecks;
+  const general = entries.some(row => row.language === "general");
+  const rawLanguage = full && params.get("language");
+  const language = rawLanguage && (tracks.some(t => t.slug === rawLanguage) || (general && rawLanguage === "general"))
+    ? rawLanguage : "all";
+  const matches = entries.filter(row => (type === "all" || row.label.toLowerCase() === type)
+    && (language === "all" || row.language === language));
+  function filter(activity: string, language: string) {
+    const next = new URLSearchParams(params);
+    if (activity === "all") next.delete("activity"); else next.set("activity", activity);
+    if (language === "all") next.delete("language"); else next.set("language", language);
+    setParams(next, { replace: true });
+  }
+  return <>
+    {full && <>
+      <div className="learning-filters">
+        <label className="activity-select">
+          <Activity size={19} aria-hidden="true" />
+          <select value={type} aria-label="Activity type" onChange={event => filter(event.target.value, language)}>
+            <option value="all">All activities</option><option value="lesson">Lessons</option><option value="challenge">Challenges</option>
+          </select>
+          <ChevronDown size={16} aria-hidden="true" />
+        </label>
+        <LanguageSelect value={language} onChange={value => filter(type, value)} filter general={general} />
+        {(type !== "all" || language !== "all") &&
+          <button className="text-button" onClick={() => filter("all", "all")}>Clear filters</button>}
+      </div>
+      <p className="history-count" role="status">{matches.length} {matches.length === 1 ? "completion" : "completions"}</p>
+    </>}
+    <HistoryRows key={type + language} entries={matches} full={full} />
+  </>;
+}
+
+function HistoryRows({ entries, full }: {
+  entries: { id: string; title: string; date: string; language: string; icon: LucideIcon; label: string }[];
+  full: boolean;
+}) {
+  const [limit, setLimit] = useState(25);
+  if (!entries.length) return <EmptyState>No completions match these filters.</EmptyState>;
+  return <>{entries.slice(0, full ? limit : 3).map(({ id, title, date, language, icon: Icon, label }) =>
+    <div className="dash-row" key={label + id + date}><Icon size={18} />
+      <span>{title}<small>{label} · {tracks.find(t => t.slug === language)?.name ?? "General"} · {new Date(date).toLocaleDateString()}</small></span>
+      <CheckCircle2 aria-label="Completed" size={17} /></div>)}
+    {full && limit < entries.length && <button className="text-button" onClick={() => setLimit(value => value + 25)}>Show earlier completions</button>}</>;
 }

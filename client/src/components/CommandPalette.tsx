@@ -26,7 +26,7 @@ export function CommandPalette({ close }: { close: () => void }) {
   const choices = [...destinations(user.role), notifications, { to: "/profile", label: "My profile", icon: User },
     ...modules.flatMap(module => module.lessons.map(lesson => ({
       label: module.title + " · " + lesson.title, to: "/lessons/" + lesson.id, icon: BookOpen,
-    })))].filter(row => row.label.toLowerCase().includes(search)).slice(0, 12);
+    })))].filter(row => row.label.toLowerCase().includes(search) || (row.to === "/learning-paths" && "lessons".includes(search))).slice(0, 12);
   function choose(to: string) {
     close();
     navigate(to);

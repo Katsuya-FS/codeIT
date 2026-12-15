@@ -1,0 +1,99 @@
+.featured-badges { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--glass-line); }
+.featured-badges .title-heading h2 { font-size: 1rem; }
+.badge-showcase, .badge-options, .badge-preview {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px;
+  padding: 0; margin: 8px 0 0; list-style: none;
+}
+.badge-showcase li, .badge-options button, .badge-preview li, .badges-empty {
+  display: flex; align-items: center; gap: 14px; min-width: 0;
+  padding: 16px; border: 1px solid var(--glass-line); border-radius: 16px;
+  color: var(--shell-ink); background: var(--solid); overflow-wrap: anywhere;
+}
+.badge-showcase li, .badge-preview li {
+  background: linear-gradient(120deg,#ffbe4621,transparent 60%),var(--solid);
+  animation: account-in 220ms var(--ease-out);
+}
+.badge-showcase li { transition: transform 170ms var(--ease-out), box-shadow 170ms; }
+@media (hover:hover) {
+  .badge-showcase li:hover { transform: translateY(-2px); box-shadow: var(--glass-shadow); }
+}
+.profile-medal {
+  flex: none; display: grid; place-items: center; position: relative;
+  width: 48px; height: 48px; border-radius: 50%; color: #683f0c; border: 2px solid #e5a33b;
+  background: linear-gradient(140deg,#ffefbb,#ffc355);
+  box-shadow: 0 3px 0 #c6851c, inset 0 0 0 3px #ffecb2;
+}
+.profile-medal img {
+  position: absolute; bottom: -5px; right: -6px; border-radius: 50%; background: white;
+  padding: 3px; box-shadow: 0 1px 4px #20153233;
+}
+:is(.badge-showcase,.badge-options,.badge-preview) strong { display: block; font-size: .92rem; line-height: 1.35; margin: 2px 0; }
+:is(.badge-showcase,.badge-options,.badge-preview) small { display: block; color: var(--learn-purple); font-size: .77rem; font-weight: 700; }
+.badge-showcase div > span, .badge-options button > span > span {
+  display: block; color: var(--shell-muted); font-size: .8rem; line-height: 1.4; font-weight: 450;
+}
+.badges-empty { font-size: .9rem; color: var(--shell-muted); border-style: dashed; line-height: 1.55; }
+.badges-empty svg, .badges-empty a { flex: none; color: var(--learn-purple); font-weight: 650; }
+.badge-editor {
+  width: min(780px,100vw - 24px); max-height: calc(100dvh - 32px); padding: 0; overflow: hidden;
+  --inset: clamp(14px,3vw,24px);
+}
+.badge-editor[open] { display: grid; grid-template-rows: auto minmax(0,1fr) auto; animation: account-in 220ms var(--ease-out); }
+.badge-editor > .title-heading { padding: 10px var(--inset); border-bottom: 1px solid var(--glass-line); }
+.badge-editor .title-heading h2 { font-size: 1.24rem; }
+.badge-editor button:disabled { cursor: default; }
+.badge-editor .change-title:disabled, .badge-order button:disabled { opacity: .4; }
+.badge-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 6px var(--inset) 20px; min-width: 0; }
+.badge-scroll > :is(.title-heading,.learning-filters) { font-size: .92rem; }
+.badge-preview { margin-top: 2px; }
+.badge-preview li { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 12px 12px 4px; }
+.badge-preview .profile-medal { width: 40px; height: 40px; }
+.badge-order { grid-column: 1/-1; display: flex; align-items: center; justify-content: space-evenly; }
+.badge-order button {
+  display: grid; place-items: center; width: 44px; height: 44px; border: 0;
+  border-radius: 12px; color: var(--learn-purple); background: transparent; cursor: pointer;
+}
+.badge-order button:enabled:hover { background: var(--soft-accent); }
+.badge-visibility { color: var(--shell-muted); font-size: .83rem; line-height: 1.45; margin: 14px 0 18px; }
+.badge-scroll .learning-filters { justify-content: space-between; border-top: 1px solid var(--glass-line); padding-top: 16px; }
+.badge-options { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 14px; }
+.badge-options button {
+  width: 100%; height: 100%; text-align: left; cursor: pointer; position: relative; padding-right: 30px;
+  transition: background-color 160ms, box-shadow 160ms, border-color 160ms;
+}
+.badge-options button > svg { position: absolute; top: 12px; right: 10px; color: var(--learn-purple); }
+.badge-options button:enabled:hover, .badge-options button[aria-pressed=true] { border-color: var(--learn-purple); background: var(--soft-accent); }
+.badge-options button[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--learn-purple); }
+.badge-options button[aria-pressed=true] > svg { animation: medal-in 250ms var(--ease-out); }
+.badge-options button[data-locked=true] { background: transparent; border-style: dashed; }
+.badge-options [data-locked=true] .profile-medal {
+  color: var(--shell-muted); background: var(--soft-accent); box-shadow: none; border: 1px solid var(--glass-line);
+}
+.badge-footer { padding: 14px var(--inset); border-top: 1px solid var(--glass-line); }
+.badge-footer small { margin-right: auto; color: var(--shell-muted); }
+.badge-footer .profile-error { margin: 0 0 10px; }
+@container (max-width: 820px) {
+  .badge-showcase { grid-template-columns: 1fr; gap: 8px; }
+  .badge-showcase li { padding: 12px 14px; }
+}
+@media (max-width: 700px) {
+  .badge-options, .badge-preview { grid-template-columns: 1fr; gap: 8px; }
+  .badge-preview li { grid-template-columns: auto 1fr auto; padding: 8px; gap: 8px; }
+  .badge-order { grid-column: auto; }
+  .badge-order button:not(:last-child) svg { transform: rotate(90deg); }
+  .badge-editor .title-heading h2 { font-size: 1rem; }
+  .badge-scroll .title-heading { gap: 4px; font-size: .85rem; }
+  .badge-scroll .learning-filters label { flex: 1 1 100%; }
+  .badge-footer { padding-block: 10px; }
+  .badge-footer small { flex-basis: 100%; }
+}
+@media (max-width: 410px) {
+  .badge-preview li { grid-template-columns: auto 1fr; gap: 4px 12px; }
+  .badge-order { grid-column: 1/-1; }
+  .badge-editor > .title-heading { flex-wrap: nowrap; gap: 4px; }
+  .badge-footer .button, .badge-footer .identity-button { font-size: .84rem; padding-inline: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .badge-editor[open], .badge-showcase li, .badge-preview li { animation: none; transition: none; }
+  .badge-showcase li:hover { transform: none; }
+}

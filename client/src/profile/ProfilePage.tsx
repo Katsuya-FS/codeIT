@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowRight, Award, BookOpen, Check, CodeXml, LockKeyhole, PencilLine, RefreshCw } from "lucide-react";
+import { FeaturedBadges } from "./FeaturedBadges";
 import { apiFetch } from "../api";
 import { Skeleton } from "../Feedback";
 import { LevelMeter, ProfileAvatar, TitleBadge } from "../components/TitleBadge";
@@ -62,6 +63,9 @@ function MemberProfile({ onUpdated, setNotice }: Props) {
           {titles && <button className="change-title" aria-haspopup="dialog" onClick={openTitleSelector}>
             <RefreshCw size={14} />Change title</button>}
         </div>}
+        {member.role === "Student" && <FeaturedBadges
+          featured={member.featuredBadgeIds ?? []} earned={id ? undefined : member.earnedBadgeIds}
+          notify={setNotice} />}
         {summary && <div className="member-stats">
           {titles ? <div>
             <LevelMeter level={summary.level} exp={summary.currentLevelExp ?? 0} />

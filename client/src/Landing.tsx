@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useState, ViewTransition } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { ArrowDown, ArrowRight, BookOpen, Terminal, Code2, Flag, Play, Trophy } from "lucide-react";
 import { languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "./learningPath";
 import { LearningJourney } from "./learning/LearningJourney";
+import { ResourceState } from "./components/ResourceState";
 import { EmptyState } from "./Feedback";
 function LanguageEmblem({ logo, slug }: { logo: string; slug: string }) {
   return <ViewTransition name={`language-emblem-${slug}`} default="none" share="language-emblem">
@@ -67,27 +68,50 @@ export function LandingPage() {
   </main>;
 }
 
-export function TrackPage({ ready, token, student }: { ready: boolean; token: string | null; student: boolean }) {
+export function TrackPage({ learner, token }: { learner: boolean; token: string | null }) {
   const { slug } = useParams();
   const track = tracks.find(item => item.slug === slug);
-  const state = useLearningPath(track ? token : null, student);
-  const path = languagePath(state.modules, slug ?? "", state.completed);
+  const { search, hash } = useLocation();
+  const state = useLearningPath(track && !learner ? token : null, false);
+
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [slug]);
   if (!track) return <main className="story"><h1>Language track unavailable</h1><Link to="/#languages">All languages</Link></main>;
-  return <main className="story track-page">
+  if (learner) {
+    const params = new URLSearchParams(search);
+    params.set("language", track.slug);
+    return <Navigate replace to={{ pathname: "/learning-paths", search: params.toString(), hash }} />;
+  }
+  return <ResourceState loading={state.loading} label="Loading learning path" layout="journey"><main className="story track-page">
     <Link className="back-link" to={token ? "/learning-paths" : "/#languages"}>← All languages</Link>
-    <header className="path-hero"><LanguageEmblem logo={track.logo} slug={track.slug}/><div><h1>{track.name} learning path</h1><p>{track.description}</p>
+    <PathHero track={track} state={state} guest={!token} />
+    {token && <>
+      <LearningFeedback state={state} student={false} />
+      <PathChapters state={state} track={track} />
+    </>}
+  </main></ResourceState>;
+}
+
+type PathProps = { track: typeof tracks[number]; state: ReturnType<typeof useLearningPath> };
+
+export function PathHero({ track, state, guest }: PathProps & { guest?: boolean }) {
+  const { search } = useLocation();
+  const path = languagePath(state.modules, track.slug, state.completed);
+  return <header className="path-hero"><LanguageEmblem logo={track.logo} slug={track.slug}/><div><h1>{track.name} learning path</h1><p>{track.description}</p>
       {state.completed && path.total > 0 && <PathMeter name={track.name} count={path.count} total={path.total}/>}
-      {path.next && <Link className="quest-button" to={"/lessons/" + path.next.id}><Play size={16}/> {path.count ? "Continue" : "Start"} · {path.next.title}</Link>}
+      {path.next && <Link className="quest-button" to={"/lessons/" + path.next.id} state={{ lessonSearch: search }}>
+        <Play size={16}/> {path.count ? "Continue" : "Start"} · {path.next.title}</Link>}
       {path.finished && <strong className="path-award"><Trophy size={18}/> Track complete</strong>}
-      {ready && !token && <Link className="quest-button" to={"/login?returnTo=/learn/" + slug}>Sign in to start learning <ArrowRight size={16}/></Link>}
-    </div></header>
-    {!ready && <p role="status">Loading…</p>}
-    {token && <><LearningFeedback state={state} student={student}/>
+      {guest && <Link className="quest-button" to={"/login?returnTo=/learn/" + track.slug}>Sign in to start learning <ArrowRight size={16}/></Link>}
+    </div></header>;
+}
+
+export function PathChapters({ track, state }: PathProps) {
+  const path = languagePath(state.modules, track.slug, state.completed);
+  return <>
     {state.catalog.data && !path.total && <EmptyState>No published lessons yet. Explore another language to keep learning.</EmptyState>}
     <LearningJourney chapters={path.chapters} language={track.slug} nextId={path.next?.id}
       completed={state.completed} progress={state.progress.data} />
     <div className="path-finish">{path.total > 0 && <strong><Flag size={20}/>{path.finished ? "Track complete" : "End of the path"}</strong>}
-    <Link className="quest-button" to={"/challenges?language=" + slug}>Practice {track.name} <ArrowRight size={16}/></Link></div></>}
-  </main>;
+    <Link className="quest-button" to={"/challenges?language=" + track.slug}>Practice {track.name} <ArrowRight size={16}/></Link></div>
+  </>;
 }

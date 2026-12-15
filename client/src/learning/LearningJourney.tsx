@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowRight, Check, Circle, CodeXml, Play } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import type { CourseModule, Exercise, Milestones, Progress } from "../learningPath";
 import { badges, stageLabel } from "./achievements";
 
@@ -43,6 +43,7 @@ function MilestoneBadges({ values }: { values: Milestones }) {
 export function LearningJourney({ chapters, nextId, completed, progress, language }: {
   chapters: CourseModule[]; nextId?: string; completed: Set<string> | null; progress?: Progress; language: string;
 }) {
+  const { pathname, search } = useLocation();
   const solved = new Set(progress?.completedChallenges.map(task => task.id));
   const values = progress?.milestones?.[language];
   return <div className="journey">
@@ -53,7 +54,8 @@ export function LearningJourney({ chapters, nextId, completed, progress, languag
         const done = completed?.has(lesson.id);
         const next = lesson.id === nextId;
         return <li key={lesson.id} data-earned={done}>
-          <Link className="mission-row" data-state={done ? "done" : next ? "next" : undefined} to={"/lessons/" + lesson.id}>
+          <Link className="mission-row" data-state={done ? "done" : next ? "next" : undefined} to={"/lessons/" + lesson.id}
+            state={pathname === "/learning-paths" ? { lessonSearch: search } : undefined}>
             <span className="mission-node" aria-hidden="true">{done ? <Check size={18}/> : next ? <Play size={16}/> : <Circle size={16}/>}</span>
             <strong>{lesson.title}</strong>
             {(done || next) && <small>{done ? "Completed" : "Up next"}</small>}<ArrowRight size={16}/>

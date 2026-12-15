@@ -22,6 +22,10 @@
 .workspace-shell .track-page .path-hero h1 { font-size: clamp(1.65rem, 3vw, 2.15rem); }
 .workspace-shell .track-page .path-hero p { margin-top: 9px; }
 .workspace-shell .track-page { padding-top: 24px; }
+.track-page > .learning-filters { max-width: 900px; margin: 0 auto 22px; }
+.dashboard > .journey { width: 100%; }
+.dashboard > .journey .path-chapter + .path-chapter { margin-top: 32px; }
+.dashboard > .journey .path-chapter h2 { margin: 6px 0 18px; }
 .workspace-shell .track-page > .back-link { margin: 0 auto 10px; width: min(900px,100%); min-height: 44px; display: flex; align-items:center; }
 .workspace-shell .track-page .path-chapter, .journey { max-width: 900px; }
 

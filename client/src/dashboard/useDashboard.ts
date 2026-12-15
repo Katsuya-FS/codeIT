@@ -6,6 +6,8 @@ export type Session = { id: string; displayName: string; email: string; role: st
 export type ProfileData = {
   id: string; displayName: string; bio: string | null; role: string; email?: string;
   titles?: TitleState;
+  earnedBadgeIds?: string[];
+  featuredBadgeIds?: string[];
   summary?: {
     activeTitleId: string; level: number; completedLessonCount: number; completedChallengeCount: number;
     totalPoints?: number; currentLevelExp?: number;

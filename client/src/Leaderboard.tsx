@@ -84,7 +84,7 @@ export function Leaderboard({ viewerId, classroomId }: { viewerId: string; class
   return <section className="panel leaderboard" aria-label={classroomId ? "Classroom leaderboard" : "Overall standings"}>
     {classroomId && <h2>Classroom Leaderboard</h2>}
     <p className="leaderboard-description">{classroomId ? "Current classroom members ranked by lifetime CodeIT points." : "Active students ranked by lifetime CodeIT points."}</p>
-    {!current || (lastPage !== null && page > lastPage) ? <Skeleton label="Loading standings" rows={5} /> : current.unavailable ? (
+    {!current || (lastPage !== null && page > lastPage) ? <Skeleton label="Loading standings" layout="table" rows={5} /> : current.unavailable ? (
       <p role="status">This leaderboard is unavailable to your account.</p>
     ) : !standings ? (
       <><p role="alert">Could not load the leaderboard.</p><button type="button" className="button button-secondary" onClick={() => setAttempt((value) => value + 1)}>Retry</button></>

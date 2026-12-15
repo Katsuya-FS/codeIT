@@ -3,8 +3,72 @@ const require = createRequire(import.meta.url);
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { lessons } = require('../src/learning/fundamentals-v1/lessons');
+const { documentation } = require('../src/learning/documentation');
+const { LearningService } = require('../src/learning/learning.service');
 const { challenges, languages, names, program } = require('../src/learning/fundamentals-v1/challenges');
 const runner = import('../runner/polyglot-subsets.mjs');
+
+test('documentation follows the published version and leaves replacement content alone', async () => {
+  const unit = lessons[0];
+  const version = { id: unit.versionId, versionNumber: 1, status: 'published', content: unit.content };
+  const lesson = { id: unit.id, title: unit.details.title, module: { title: unit.moduleTitle }, versions: [version] };
+  const repo = {
+    createQueryBuilder() { return this; }, innerJoinAndSelect() { return this; },
+    leftJoinAndSelect() { return this; }, where() { return this; }, orderBy() { return this; },
+    async getOne() { return lesson; },
+  };
+  const service = new LearningService({ query: async () => [] }, null, null, repo);
+  const original = await service.getLesson('learner', unit.id);
+  assert.equal(original.guide.documentation.heading, documentation(unit.language, unit.sequence).heading);
+  assert.equal(original.version.id, unit.versionId);
+  assert.equal(original.guide.questions.length, 3);
+  lesson.versions.push({ ...version, versionNumber: 2, id: 'replacement', content: 'Teacher material' });
+  const updated = await service.getLesson('learner', unit.id);
+  assert.equal(updated.guide, undefined);
+  assert.equal(updated.version.content, 'Teacher material');
+});
+
+test('history carries the module and challenge languages even for entries outside the current catalog', async () => {
+  const rows = ['Java', 'Python', 'C#', 'Study skills'].map((title, id) => ({
+    completedAt: new Date(), lessonVersion: { versionNumber: 1, lesson: { id, title, module: { title } } },
+  }));
+  const db = { async query(sql, params) {
+    if (sql.includes('completion.completed_at AS completedAt')) {
+      assert.match(sql, /challenge\.language/);
+      assert.deepEqual(params, ['learner']);
+      return [{ id: 'past', language: 'csharp', title: 'Challenge', completedAt: new Date() }];
+    }
+    return [{ total: 1 }];
+  } };
+  const service = new LearningService(db, { findOneBy: async () => ({}) }, null, null, null, { find: async () => rows });
+  const history = await service.getProgress('learner');
+  assert.deepEqual(history.completedLessons.map(row => row.language), ['java', 'python', 'csharp', 'general']);
+  assert.equal(history.completedChallenges[0].language, 'csharp');
+});
+
+test('reading a documented lesson again cannot award the same points twice', async () => {
+  const { id, versionId } = lessons[0];
+  const versions = {
+    createQueryBuilder() { return this; }, innerJoinAndSelect() { return this; },
+    where() { return this; }, async getOne() { return { id: versionId }; },
+  };
+  const keys = new Set();
+  const manager = {
+    getRepository: () => ({ findOneByOrFail: async () => ({ id: 'completion' }) }),
+    async query(sql, params) {
+      if (sql.startsWith('UPDATE StudentProfiles')) return {};
+      assert.match(sql, /^INSERT IGNORE/);
+      const key = params.slice(1).join('/');
+      const affectedRows = Number(!keys.has(key));
+      keys.add(key);
+      return { affectedRows };
+    },
+  };
+  const service = new LearningService({ transaction: work => work(manager) }, { findOneBy: async () => ({}) }, null, null, versions);
+  assert.equal((await service.completeLesson('learner', id, versionId)).pointsAwarded, 5);
+  assert.equal((await service.completeLesson('learner', id, versionId)).pointsAwarded, 0);
+  assert.equal(keys.size, 2);
+});
 
 // These solutions belong exclusively to tests. The application never imports them.
 function reference(language, n) {
@@ -96,7 +160,12 @@ for (const language of languages) {
     const units = lessons.filter(l => l.language === language);
     assert.equal(units.length, 10);
     assert.deepEqual(new Set(units.flatMap(l => l.exercises)), new Set(challenges.filter(c => c.language === language).map(c => c.id)));
-    for (const { details: d } of units) {
+    for (const { details: d, sequence } of units) {
+      const article = documentation(language, sequence);
+      assert.ok(article.heading && article.explanation && article.languageNote && article.takeaway);
+      assert.ok(article.exercise && article.solution && article.correction.why);
+      assert.notEqual(article.correction.before, article.correction.after);
+      assert.equal(interpretCode(language, article.example.code, '').trimEnd(), article.example.output, article.heading);
       assert.equal(d.checks.length, 3);
       assert.equal(interpretCode(language, d.code, d.input).trimEnd(), d.output, d.title);
     }

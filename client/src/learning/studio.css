@@ -3,15 +3,12 @@
   margin-inline: auto; padding: 10px clamp(14px,2.2vw,32px) 18px;
   display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); gap: 12px;
 }
-.studio-top, .studio-top a, .studio-top label, .task-heading, .brief-buttons, .brief-buttons button, .practice-actions, .run-options {
+.studio-top, .studio-top a, .task-heading, .brief-buttons, .brief-buttons button, .practice-actions, .run-options {
   display: flex; align-items: center; gap: 10px;
 }
 .studio-top { flex-wrap: wrap; font-size: .88rem; }
 .studio-top a { color: var(--learn-purple); min-height: 44px; text-decoration: none; font-weight: 650; margin-right: 8px; }
 .studio-top a:hover { text-decoration: underline; }
-.studio-top label { gap: 0; border: 1px solid var(--glass-line); background: var(--solid); border-radius: 12px; padding-inline: 10px 5px; }
-.studio-top select { border: none; background: transparent; color: var(--shell-ink); height: 44px; padding: 0 6px; font: 650 .88rem Inter,sans-serif; cursor: pointer; }
-.studio-top option { background: var(--solid); }
 .studio-position { color: var(--shell-muted); font-size: .86rem; }
 .studio-top button { margin-left: auto; }
 .studio-top .map-trigger { display: none; }
@@ -144,7 +141,9 @@ body:has(.practice-drawer[open]) { overflow: hidden; }
   .studio-top { padding-inline: 6px; gap: 4px; }
   .studio-top a { justify-content: center; min-width: 44px; margin:0; }
   .studio-top a span, .studio-position, .task-heading > span, .practice-actions button span, .code-editor-status span:first-child { display: none; }
-  .studio-top label { padding-inline: 5px 0; }
+  .studio-top .language-select select { min-width: 128px; padding-inline: 36px 30px; }
+  .studio-top .language-select > :first-child { left: 8px; }
+  .studio-top .language-select > svg:last-child { right: 8px; }
   .studio-top .map-trigger { padding: 6px; font-size: .84rem; }
   .studio-work { border-radius: 16px 16px 0 0; }
   .task-brief { padding: 12px 14px 2px; }
@@ -162,7 +161,7 @@ body:has(.practice-drawer[open]) { overflow: hidden; }
 @container(max-width: 360px) {
   .practice-actions { padding-inline: 6px; gap: 4px; }
   .practice-actions .quiet-btn, .practice-actions .learn-btn { padding-inline: 6px; }
-  .practice-actions .learn-btn svg, .studio-top img { display: none; }
+  .practice-actions .learn-btn svg { display: none; }
 }
 @media(prefers-reduced-motion:reduce) {
   .practice-studio *, .practice-drawer[open] { animation: none !important; transition: none !important; }

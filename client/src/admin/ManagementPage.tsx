@@ -76,7 +76,7 @@ export default function ManagementPage({ view }: { view: View }) {
             {options.map(value => <option key={value} value={value}>{value === "csharp" ? "C#" : value}</option>)}
           </select></label>)}
       </div>
-      <ResourceState loading={!error && !data} label="Loading records" rows={6}>
+      <ResourceState loading={!error && !data} label="Loading records" layout="table" rows={6}>
         {error ? <Retry label={config.label.toLowerCase()} retry={retry}/> : data &&
         <>
           <div className="list-count" role="status">{data.total} results</div>

@@ -33,7 +33,7 @@ export default function SubmissionReviewPage() {
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
   }, [path, reload]);
   if (error) return <main className="dashboard"><Retry label="submission" retry={retry}/></main>;
-  if (!data) return <main className="dashboard"><Skeleton label="Loading submission" /></main>;
+  if (!data) return <main className="dashboard"><Skeleton label="Loading submission" layout="reader" /></main>;
   return <main className="dashboard">
     <Link to="/admin/submissions">Back to submissions</Link>
     <h1>{data.title}</h1>

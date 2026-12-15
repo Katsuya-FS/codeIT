@@ -14,14 +14,14 @@ export const tracks = [
   { slug: "csharp", name: "C#", description: "Build programs with C# types and methods while learning the foundations of .NET.", logo: csharpLogo },
 ];
 export type Exercise = { id: string; title: string; language: string; sequence: number };
-export type Milestones = { lessonCount: number; challengeCount: number; project: boolean };
+export type Milestones = { lessonCount: number; challengeCount: number; project: boolean; earnedBadgeKeys: string[] };
 export type Lesson = { exercises?: Exercise[]; id: string; title: string; sequence: number; currentVersion: { id: string } | null };
 export type CourseModule = { id: string; title: string; sequence: number; language: string; lessons: Lesson[] };
 export type Progress = {
   milestones?: Record<string, Milestones>;
   titles: TitleState;
-  completedChallenges: { id: string; title: string; completedAt: string }[];
-  completedLessons: { lessonId: string; lessonTitle: string; completedAt: string }[]; total: number; completedChallengeCount: number;
+  completedChallenges: { id: string; title: string; completedAt: string; language?: string }[];
+  completedLessons: { lessonId: string; lessonTitle: string; completedAt: string; language?: string }[]; total: number; completedChallengeCount: number;
   availableLessonCount: number; availableChallengeCount: number; totalPoints: number; level: number; levelProgressPercent: number;
 };
 export type ChallengeProgress = {
@@ -49,7 +49,10 @@ export function useLearningResource<T>(token: string | null, endpoint: string, r
     });
     return () => controller.abort();
   }, [endpoint, token, attempt]);
-  const retry = useCallback(() => setAttempt(n => n + 1), []);
+  const retry = useCallback(() => {
+    setResult(current => current?.error ? undefined : current);
+    setAttempt(n => n + 1);
+  }, []);
   useEffect(() => {
     if (!token || !refreshOnProgress) return;
     window.addEventListener("codeit-progress-updated", retry);
@@ -60,7 +63,8 @@ export function useLearningResource<T>(token: string | null, endpoint: string, r
     setResult(current => current?.owner === token && current.endpoint === endpoint && current.data
       ? { ...current, data: transform(current.data) } : current);
   }
-  return { update, ...(result?.owner === token && result.endpoint === endpoint ? result : undefined), retry };
+  const current = result?.owner === token && result.endpoint === endpoint ? result : undefined;
+  return { update, ...current, retry, loading: !!token && !current };
 }
 
 export function useLearningPath(token: string | null, student: boolean) {
@@ -78,7 +82,7 @@ export function useLearningPath(token: string | null, student: boolean) {
   }, [catalog.data]);
   const completed = useMemo(() => progress.data
     ? new Set(progress.data.completedLessons.map(row => row.lessonId)) : null, [progress.data]);
-  return { modules, completed, catalog, progress };
+  return { modules, completed, catalog, progress, loading: catalog.loading || progress.loading };
 }
 
 export function languagePath(modules: CourseModule[], slug: string, completed: Set<string> | null) {
@@ -95,7 +99,7 @@ export function PathMeter({ name, count, total, activity = "lesson" }: {
   total: number;
   activity?: "lesson" | "challenge";
 }) {
-  return <div className="path-meter"><span><b>{count} of {total}</b> {activity}s completed</span>
+  return <div className="path-meter"><span><b>{count} of {total}</b> {activity}s completed · {Math.round(100 * count / total)}%</span>
     <progress aria-label={`${name} ${activity} progress`} value={count} max={total}/></div>;
 }
 
@@ -120,8 +124,7 @@ export function DashboardTrack({ track, to, action, progress, emptyMessage }: {
 }
 
 export function useChallengeCatalog(token: string | null, student: boolean) {
-  const catalog = useLearningResource<ChallengeProgress[]>(token, "/challenges?language=all", student);
-  return { ...catalog, loading: Boolean(token && !catalog.data && !catalog.error) };
+  return useLearningResource<ChallengeProgress[]>(token, "/challenges?language=all", student);
 }
 
 export function ChallengeProgressPanel({ catalog, student }: { catalog: ReturnType<typeof useChallengeCatalog>; student: boolean }) {

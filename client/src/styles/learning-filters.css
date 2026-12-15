@@ -1,0 +1,48 @@
+:is(.language-select,.activity-select) { position: relative; display: flex; align-items: center; }
+:is(.language-select,.activity-select) :is(img,svg) { position: absolute; pointer-events: none; }
+:is(.language-select,.activity-select) > :first-child { left: 12px; }
+:is(.language-select,.activity-select) > svg:last-child { right: 12px; color: var(--learn-purple); transition: transform 160ms; }
+:is(.language-select,.activity-select) select {
+  appearance: none; cursor: pointer; min-width: 148px; min-height: 44px; padding: 0 38px 0 44px;
+  font: 650 .9rem/1.4 Inter,sans-serif; color: var(--shell-ink); background: var(--solid);
+  border: 1px solid var(--glass-line); border-radius: 12px; box-shadow: 0 2px 5px #301e4b0a;
+  transition: border-color 160ms, box-shadow 160ms;
+}
+:root .workspace-body :is(.language-select,.activity-select) select:is(:hover,:open) {
+  border-color: var(--learn-purple); box-shadow: 0 0 0 3px var(--soft-accent);
+}
+:is(.language-select,.activity-select) select:open + svg { transform: rotate(180deg); }
+:is(.language-select,.activity-select) option { background-color: var(--solid); color: var(--shell-ink); }
+:is(.language-select,.activity-select) > svg:first-child { color: var(--learn-purple); }
+.learning-filters label select { min-width: 190px; width: 100%; }
+.learning-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.learning-filters > input { flex: 1 1 220px; min-width: 0; }
+.learning-filters > input {
+  padding: 0 14px; font: 550 .92rem Inter,sans-serif; min-height: 44px; color: var(--shell-ink);
+  background: var(--solid); border: 1px solid var(--glass-line); border-radius: 12px;
+}
+.learning-filters .text-button { margin-left: auto; }
+.history-count { color: var(--shell-muted); font-size: .87rem; margin-block: 14px; }
+@container (max-width: 540px) {
+  .learning-filters > :is(label,input) { flex: 1 1 100%; }
+}
+/* Keep the platform picker where customizable selects aren't available. */
+@supports (appearance: base-select) {
+  :is(.language-select,.activity-select) select, :is(.language-select,.activity-select) select::picker(select) { appearance: base-select; }
+  :is(.language-select,.activity-select) select { display: flex; align-items: center; }
+  :is(.language-select,.activity-select) select::picker-icon { display: none; }
+  :is(.language-select,.activity-select) select::picker(select) {
+    min-width: 184px; margin-block: 6px; padding: 5px; background: var(--solid);
+    border: 1px solid var(--glass-line); border-radius: 15px; box-shadow: var(--glass-shadow);
+  }
+  :is(.language-select,.activity-select) option {
+    display: flex; align-items: center; min-height: 44px; padding: 0 12px 0 44px;
+    font: inherit; border-radius: 10px; cursor: pointer;
+    background-repeat: no-repeat; background-position: 11px center; background-size: 22px;
+  }
+  .activity-select option, .language-select option:not([style]) { padding-left: 12px; }
+  :is(.language-select,.activity-select) option:checked { background-color: var(--soft-accent); color: var(--learn-purple); }
+  :is(.language-select,.activity-select) option:hover { background-color: var(--glass-line); }
+  :is(.language-select,.activity-select) option:focus-visible { outline: 2px solid var(--learn-purple); outline-offset: -2px; }
+  :is(.language-select,.activity-select) option::checkmark { order: 1; margin-left: auto; font-weight: 800; }
+}
