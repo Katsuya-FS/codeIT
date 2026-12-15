@@ -43,6 +43,12 @@ import {
   setAccessToken as setClientToken,
 } from "./api";
 import {
+  AuthEncryptionUnavailableError,
+  clearAuthPublicKeyCache,
+  encryptAuthCredentials,
+  prefetchAuthPublicKey,
+} from "./authCrypto";
+import {
   ArrowRight,
   BookOpen,
   Check,
@@ -370,6 +376,7 @@ function AuthPage({
   const [formError, setFormError] = useState("");
   const timers = useRef<Partial<Record<AuthField, number>>>({});
   useEffect(() => {
+    prefetchAuthPublicKey(api);
     const pending = timers.current;
     return () => Object.values(pending).forEach(id => window.clearTimeout(id));
   }, []);
@@ -452,13 +459,26 @@ function AuthPage({
       const payload = isRegister
         ? values
         : { email: values.email, password: values.password };
-      const response = await fetch(`${api}/auth/${mode}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(payload),
-      });
-      const result = await response.json();
+      const sendEncrypted = async () => {
+        const encryptedPayload = await encryptAuthCredentials(api, mode, payload);
+        const res = await fetch(`${api}/auth/${mode}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify(encryptedPayload),
+        });
+        const body = await res.json();
+        return { res, body };
+      };
+      let { res: response, body: result } = await sendEncrypted();
+      if (
+        response.status === 400 &&
+        typeof result?.message === "string" &&
+        result.message.includes("Encryption key has expired or rotated")
+      ) {
+        clearAuthPublicKeyCache();
+        ({ res: response, body: result } = await sendEncrypted());
+      }
       if (!response.ok) {
         const messages = Array.isArray(result.message)
           ? (result.message as string[])
@@ -497,9 +517,11 @@ function AuthPage({
       navigate(
         returnTo ?? home(result.user.role),
       );
-    } catch {
+    } catch (error) {
       setFormError(
-        "Could not reach CodeIT. Start the API with npm run dev, then try again.",
+        error instanceof AuthEncryptionUnavailableError
+          ? error.message
+          : "Could not reach CodeIT. Start the API with npm run dev, then try again.",
       );
     } finally {
       setBusy(false);

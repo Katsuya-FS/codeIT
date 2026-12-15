@@ -16,6 +16,18 @@ export function validateEnvironment(values: Record<string, unknown>) {
   if (hasRunnerToken && String(values.JAVA_RUNNER_TOKEN).length < 32) throw new Error('JAVA_RUNNER_TOKEN must be at least 32 characters.');
   if (values.GEMINI_API_KEY !== undefined && typeof values.GEMINI_API_KEY !== 'string') throw new Error('GEMINI_API_KEY must be a string.');
   if (values.GEMINI_MODEL !== undefined && typeof values.GEMINI_MODEL !== 'string') throw new Error('GEMINI_MODEL must be a string.');
+  if (values.AUTH_ENCRYPTION_PRIVATE_KEY !== undefined && typeof values.AUTH_ENCRYPTION_PRIVATE_KEY !== 'string') {
+    throw new Error('AUTH_ENCRYPTION_PRIVATE_KEY must be a string.');
+  }
+  if (values.AUTH_ENCRYPTION_PREVIOUS_PRIVATE_KEY !== undefined && typeof values.AUTH_ENCRYPTION_PREVIOUS_PRIVATE_KEY !== 'string') {
+    throw new Error('AUTH_ENCRYPTION_PREVIOUS_PRIVATE_KEY must be a string.');
+  }
+  const authPrivateKey = typeof values.AUTH_ENCRYPTION_PRIVATE_KEY === 'string' && values.AUTH_ENCRYPTION_PRIVATE_KEY.trim().length > 0
+    ? values.AUTH_ENCRYPTION_PRIVATE_KEY
+    : undefined;
+  const authPreviousPrivateKey = typeof values.AUTH_ENCRYPTION_PREVIOUS_PRIVATE_KEY === 'string' && values.AUTH_ENCRYPTION_PREVIOUS_PRIVATE_KEY.trim().length > 0
+    ? values.AUTH_ENCRYPTION_PREVIOUS_PRIVATE_KEY
+    : undefined;
   return {
     DB_HOST: String(values.DB_HOST),
     DB_PORT: port,
@@ -36,6 +48,8 @@ export function validateEnvironment(values: Record<string, unknown>) {
     LESSON_UPLOAD_DIR: values.LESSON_UPLOAD_DIR as string | undefined,
     GEMINI_API_KEY: values.GEMINI_API_KEY as string | undefined,
     GEMINI_MODEL: values.GEMINI_MODEL as string | undefined,
+    AUTH_ENCRYPTION_PRIVATE_KEY: authPrivateKey,
+    AUTH_ENCRYPTION_PREVIOUS_PRIVATE_KEY: authPreviousPrivateKey,
   };
 }
 

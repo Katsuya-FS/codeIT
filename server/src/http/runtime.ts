@@ -16,6 +16,7 @@ import { AccountsController, accountsRoutes } from '../identity/accounts.control
 import { AdminDashboardController, adminDashboardRoutes } from '../identity/admin-dashboard.controller';
 import { AuthController, authRoutes } from '../identity/auth.controller';
 import { AuthService } from '../identity/auth.service';
+import { CredentialEncryptionService } from '../identity/credential-encryption.service';
 import type { RefreshSession } from '../identity/entities/refresh-session.entity';
 import type { StudentProfile } from '../identity/entities/student-profile.entity';
 import type { UserAccount } from '../identity/entities/user-account.entity';
@@ -63,6 +64,7 @@ async function initializeApi() {
   const db = await connectDatabase(config);
   // Table names keep repository targets stable across independently bundled Next.js entry points.
   const auth = new AuthService(db, db.getRepository<UserAccount>('UserAccounts'), db.getRepository<RefreshSession>('RefreshSessions'), config);
+  const credentialEncryption = new CredentialEncryptionService(config);
   const learning = new LearningService(
     db, db.getRepository<StudentProfile>('StudentProfiles'), db.getRepository<CourseModule>('CourseModules'), db.getRepository<Lesson>('Lessons'),
     db.getRepository<LessonVersion>('LessonVersions'), db.getRepository<LessonCompletion>('LessonCompletions'),
@@ -70,7 +72,7 @@ async function initializeApi() {
   const submissions = new LessonSubmissionsService(db, config);
   return createApiHandler([
     route('GET', '/health', {}, () => ({ status: 'ok', service: 'codeit-api' })),
-    ...authRoutes(new AuthController(auth, config)),
+    ...authRoutes(new AuthController(auth, config, credentialEncryption)),
     ...meRoutes(new MeController(db)),
     ...publicProfilesRoutes(new PublicProfilesController(db)),
     ...roleRequestsRoutes(new RoleRequestsController(auth)),
