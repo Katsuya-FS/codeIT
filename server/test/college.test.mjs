@@ -51,6 +51,65 @@ test('college registry covers each language and links every task exactly once', 
     for (const id of u.exercises) assert.equal(taskRegistry.get(id).meta.lessonId, u.id);
   }
 });
+test('each built-in quiz question has its own self-contained study material', () => {
+  const questions = registry.flatMap((u) => u.details.questions);
+  assert.equal(questions.length, 252);
+  for (const { details } of registry) {
+    const recaps = details.questions.map((q) => JSON.stringify([q.context, q.code, q.visual]));
+    assert.equal(new Set(recaps).size, 3, details.title);
+    for (const q of details.questions) {
+      assert.match(q.prompt, /\?$/);
+      for (const text of [q.context, q.hint, q.review]) {
+        assert.ok(text?.trim(), q.prompt);
+        assert.notEqual(text, q.explanation);
+        assert.doesNotMatch(text, /correct answer|answer is|option [abc]\b/i);
+      }
+      assert.notEqual(q.hint, q.review);
+      if (q.visual) {
+        assert.ok(q.visual.columns.length && q.visual.rows.length);
+        for (const row of q.visual.rows) assert.equal(row.length, q.visual.columns.length);
+      }
+    }
+  }
+});
+
+test('quiz snippets run in the selected language with the question inputs', async () => {
+  const { interpretCode } = await runner;
+  for (const lang of languages) {
+    const question = (seq, i) => registry.find((u) => u.language === lang && u.sequence === seq).details.questions[i];
+    for (const [seq, index, output] of [
+      [1, 1, 'Catalog'],
+      [1, 2, 'Catalog\nReady'],
+      [2, 1, undefined],
+      [3, 1, '3'],
+      [4, 0, 'Warning'],
+      [4, 1, 'Normal'],
+      [5, 0, '8'],
+      [5, 1, '12'],
+      [5, 2, '4\n8\n12'],
+      [6, 1, '33'],
+      [7, 0, 'K'],
+      [8, 2, ''],
+    ]) {
+      const q = question(seq, index);
+      const code = seq === 6 ? q.code : program(lang, q.code);
+      const result = interpretCode(lang, code, '').trim();
+      if (output !== undefined) assert.equal(result, output, lang + ' ' + q.prompt);
+      if (seq === 4 || seq === 7) assert.equal(result, q.options[q.correct]);
+    }
+    assert.match(question(4, 0).code, /temperature = 17/);
+    assert.match(question(4, 1).code, /temperature = 18/);
+    assert.deepEqual(
+      question(10, 0).visual.rows.map((r) => r[1]),
+      ['31', '35'],
+    );
+    assert.deepEqual(
+      question(10, 1).visual.rows.map((r) => r[1]),
+      ['−1', '20'],
+    );
+  }
+});
+
 test('all new worked examples execute as traced', async () => {
   const { interpretCode } = await runner;
   for (const u of registry.filter((l) => l.sequence > 10)) {

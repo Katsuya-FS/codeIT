@@ -34,8 +34,8 @@ function track(language: Language): Lesson[] {
       output: 'Catalog\nReady', trace: ['The comment documents the reason for the order. It produces no output.', 'The first call prints Catalog and moves to a new line.', 'The second call prints Ready on that line.'],
       mistake: 'Printing extra instructions such as Result before a value changes the output. Even an extra label can break an exact comparison.',
       practice: 'Keep messages consistent. Write comments with ' + comment.trim() + ' when they explain a decision. Try swapping the two calls and predict the result first.',
-      checks: [['What runs first?', python ? 'The first top-level print call. The comment is ignored.' : 'Execution enters ' + (java ? 'main' : 'Main') + ' before the first print call.'],
-        ['Do the quotation marks appear?', 'No. They mark the boundaries of a string literal.'], ['Why use two calls?', 'Each call adds a line break, so the operator sees two distinct lines.']], exercises: [1],
+      checks: [['Where does execution begin in this program?', python ? 'The first top-level print call. The comment is ignored.' : 'Execution enters ' + (java ? 'main' : 'Main') + ' before the first print call.'],
+        ['Will the quotation marks around Catalog appear in the console?', 'No. They mark the boundaries of a string literal.'], ['Why does the program use separate print calls for Catalog and Ready?', 'Each call adds a line break, so the operator sees two distinct lines.']], exercises: [1],
     },
     {
       title: 'Variables, types and clear names', objective: 'Read an integer, store it under a descriptive name and distinguish a number from text.',
@@ -49,7 +49,7 @@ function track(language: Language): Lesson[] {
       input: '6', output: '7', trace: ['The program waits for one whole number.', 'The input 6 becomes the group size.', 'Adding one creates a separate result, leaving the original count unchanged.'],
       mistake: 'Text and numbers behave differently. In particular, joining the text "6" and "1" produces "61". Convert numeric input before doing arithmetic.',
       practice: 'Include the unit in each name and keep input, calculation and output on separate lines. Check the case of a single visitor.',
-      checks: [['What does = do?', 'It assigns the result of the right-hand expression to the name on the left.'], ['What is the result for 1?', 'Two seats, one visitor and one guide.'], ['Which type fits a name?', 'A string preserves letters, spaces and leading zeros.']], exercises: [2],
+      checks: [['What does the = symbol do in the seat calculation?', 'It assigns the result of the right-hand expression to the name on the left.'], ['How many seats does the program reserve for one visitor and the guide?', 'Two seats, one visitor and one guide.'], ['Which data type should store a visitor’s full name?', 'A string preserves letters, spaces and leading zeros.']], exercises: [2],
     },
     {
       title: 'Arithmetic and expressions', objective: 'Evaluate a multi-step expression and explain the difference between a whole quotient and a remainder.',
@@ -62,7 +62,7 @@ function track(language: Language): Lesson[] {
       output: '260', trace: ['Start with 500 credits.', 'Three meals at 80 cost 240 credits.', 'Subtract 240 once to obtain 260.'],
       mistake: 'Dividing by zero is undefined. Check the divisor first if zero is possible. Avoid rounding intermediate money calculations.',
       practice: 'Represent amounts as integers in one agreed unit. Keep the formula short enough to check by hand.',
-      checks: [['What changes if meals is zero?', 'The entire 500 remains.'], ['What is 23 % 5?', '3, because four whole groups use 20.'], ['Why write parentheses around the meal cost?', 'They communicate the business calculation even when precedence already gives the same result.']], exercises: [6,7],
+      checks: [['How much credit remains when no meals are purchased?', 'The entire 500 remains.'], ['What is the value of 23 % 5?', '3, because four whole groups use 20.'], ['Why put parentheses around the meal cost in the balance calculation?', 'They communicate the business calculation even when precedence already gives the same result.']], exercises: [6,7],
     },
     {
       title: 'Decisions and Boolean logic', objective: 'Write mutually exclusive branches and test both sides of a boundary.',
@@ -75,7 +75,7 @@ function track(language: Language): Lesson[] {
       output: 'Normal', trace: ['30 is not less than 18.', '30 is equal to the upper limit, so the second comparison is false too.', 'Both comparisons are false. The program takes the else branch.'],
       mistake: 'Using AND for two disjoint limits would require a temperature below 18 and above 30 at the same time.',
       practice: 'Write a small table of inputs just below, exactly at and just above each limit before implementing a rule.',
-      checks: [['What happens at 17?', 'The lower limit check triggers Warning.'], ['What happens at 18?', 'Normal. A strict comparison excludes equality.'], ['Which operator includes a lower boundary?', 'Greater than or equal to (>=) includes the boundary itself.']], exercises: [3,8],
+      checks: [['What will the monitor print when the temperature is 17?', 'The lower limit check triggers Warning.'], ['What will the monitor print when the temperature is exactly 18?', 'Normal. A strict comparison excludes equality.'], ['Which operator should compare the temperature to 18 if the minimum is included?', 'Greater than or equal to (>=) includes the boundary itself.']], exercises: [3,8],
     },
     {
       title: 'Loops and running totals', objective: 'Trace a counter and an accumulator through a fixed number of iterations.',
@@ -87,7 +87,7 @@ function track(language: Language): Lesson[] {
       output: '12', trace: ['Before the loop the total is 0.', 'For indices 0, 1 and 2 the totals are 4, 8 and 12.', 'The loop stops at 3. The final total prints once.'],
       mistake: 'Resetting the total inside the loop loses previous work. Including the stop value adds an unwanted cycle.',
       practice: 'Choose a test with no iterations and a test with exactly one. Make sure every loop has a way to finish.',
-      checks: [['What would two cycles produce?', '8, because each adds four labels.'], ['Why initialize before the loop?', 'The total must survive each iteration.'], ['What changes if printing is inside the loop?', 'You get three lines showing 4, 8 and 12.']], exercises: [4,9],
+      checks: [['How many labels will the printer produce in two cycles?', '8, because each adds four labels.'], ['Why should the label counter start at zero before the loop?', 'The total must survive each iteration.'], ['What will the console display if the program prints the total after each of three cycles?', 'You get three lines showing 4, 8 and 12.']], exercises: [4,9],
     },
     {
       title: python ? 'Reusable functions' : 'Reusable methods', objective: 'Define a helper with two parameters and use its return value.',
@@ -102,7 +102,7 @@ function track(language: Language): Lesson[] {
       output: '33\n10', trace: ['The first call binds duration to 45 and elapsed to 12.', 'The return expression yields 33 to the output statement.', 'The second call has its own values and returns 10.'],
       mistake: 'Printing inside a calculation can create duplicate output and leaves the caller without a usable return value.',
       practice: 'Give a helper one job. Keep console input outside so you can test the same logic with different arguments.',
-      checks: [['What is a parameter?', 'A local name in the definition, such as elapsed.'], ['What happens after return?', 'The current call ends, and execution resumes at its caller.'], ['How would you test an appointment ending now?', 'Use equal duration and elapsed values. Expect zero.']], exercises: [10],
+      checks: [['What is a parameter in the appointment helper?', 'A local name in the definition, such as elapsed.'], ['What happens immediately after the helper executes return?', 'The current call ends, and execution resumes at its caller.'], ['Which duration and elapsed time would test an appointment ending right now?', 'Use equal duration and elapsed values. Expect zero.']], exercises: [10],
     },
     {
       title: 'Strings and character positions', objective: 'Measure a string and access a character by its zero-based index.',
@@ -116,7 +116,7 @@ function track(language: Language): Lesson[] {
       output: 'R\n4', trace: ['The label has four positions from 0 to 3.', 'The value at position 0 is R.', 'The length operation counts all letters and digits.'],
       mistake: 'Reading position 4 in a four-character label is out of range. Guard the first access if empty strings are permitted.',
       practice: 'Preserve the original identifier. Normalize case only when the specification explicitly calls for it.',
-      checks: [['What is at index 2?', 'K. The first two characters are at 0 and 1.'], ['What is the last valid index?', '3 for this four-character label.'], ['Why preserve capitalization?', 'Two labels may differ only by case, and the original characters can carry meaning.']], exercises: [5,11],
+      checks: [['Which character is at index 2 of the delivery label?', 'K. The first two characters are at 0 and 1.'], ['What is the last valid index of the delivery label?', '3 for this four-character label.'], ['Why should the routing system preserve the capitalization of a label?', 'Two labels may differ only by case, and the original characters can carry meaning.']], exercises: [5,11],
     },
     {
       title: python ? 'Lists and indexed data' : 'Arrays and indexed data', objective: 'Create a collection, update one entry and visit each element exactly once.',
@@ -129,7 +129,7 @@ function track(language: Language): Lesson[] {
       output: '2\n4\n3', trace: ['The original readings are 2, 8 and 3.', 'Index 1 changes from 8 to 4.', 'The loop visits positions 0, 1 and 2 in order.'],
       mistake: 'A length is a count, not a valid index. If a collection may be empty, handle that case before reading position zero.',
       practice: 'Use the collection length as the loop boundary. Avoid copying or sorting data when one scan answers the question.',
-      checks: [['Which element changes at index 1?', 'The second element. Counting starts at zero.'], ['Does replacing a value increase the size?', 'No. The collection still has three positions.'], ['What if there are no items?', 'A loop from zero up to an exclusive length of zero executes no iterations.']], exercises: [12,13],
+      checks: [['Which reading is replaced by the assignment to delays[1]?', 'The second element. Counting starts at zero.'], ['Does replacing the reading at index 1 increase the number of readings?', 'No. The collection still has three positions.'], ['How many times will the loop run when the collection is empty?', 'A loop from zero up to an exclusive length of zero executes no iterations.']], exercises: [12,13],
     },
     {
       title: 'Validation, debugging and tests', objective: 'Separate invalid input from valid business cases and design a boundary test.',
@@ -143,7 +143,7 @@ function track(language: Language): Lesson[] {
       input: '6', output: 'Booked', trace: ['Read 6 and compare it with the lower limit.', 'It also satisfies the upper bound because 6 is allowed.', 'Repeat with 7. The output should change to Review.'],
       mistake: 'Testing only an ordinary value such as 3 can hide an incorrect comparison at 6. Test both endpoints and their neighbors.',
       practice: 'Write down the input, expected result and actual result before changing a condition. Remove temporary debug output before submission.',
-      checks: [['Which values test the lower edge?', '0, 1 and 2 check just below, exactly at and just above the minimum.'], ['What is a regression?', 'A change that breaks behavior that previously worked.'], ['Why check the input contract?', 'It tells you which invalid values must be handled and what output they require.']], exercises: [14],
+      checks: [['Which three group sizes test the minimum booking boundary?', '0, 1 and 2 check just below, exactly at and just above the minimum.'], ['What is a regression in the booking program?', 'A change that breaks behavior that previously worked.'], ['Why check the input contract before writing the booking rules?', 'It tells you which invalid values must be handled and what output they require.']], exercises: [14],
     },
     {
       title: 'Build a console application', objective: 'Combine input, storage, validation, reusable logic and a final report.',
@@ -160,7 +160,7 @@ function track(language: Language): Lesson[] {
       input: '30\n42', output: 'Late: 1', trace: ['Store both journey times in order.', '30 meets the deadline. 42 is late, so the count increases once.', 'Both values are valid. Print the final count with its label.'],
       mistake: 'Resetting valid to true when a later reading is positive hides a previous error. Once invalid, the batch must stay invalid.',
       practice: 'Check a normal batch, a boundary batch and a batch with an invalid final reading. Keep calculations separate from report formatting.',
-      checks: [['What happens for 31 and 35?', 'Late: 2. Both times exceed 30.'], ['What happens for -1 and 20?', 'Review. An earlier invalid value still matters.'], ['Why extract the comparison?', 'A change in the deadline belongs in one place, and the rule can be checked independently.']], exercises: [15],
+      checks: [['What will the report print for trips lasting 31 and 35 minutes?', 'Late: 2. Both times exceed 30.'], ['What will the report print for readings of −1 and 20 minutes?', 'Review. An earlier invalid value still matters.'], ['Why extract the late-trip comparison into a reusable helper?', 'A change in the deadline belongs in one place, and the rule can be checked independently.']], exercises: [15],
     },
   ];
 }

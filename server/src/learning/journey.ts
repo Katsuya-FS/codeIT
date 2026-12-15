@@ -1,3 +1,4 @@
+import { questionSupport } from './question-support';
 import { challenges, languages } from './fundamentals-v1/challenges';
 import { lessons } from './fundamentals-v1/lessons';
 
@@ -12,8 +13,7 @@ export function milestones(lessonIds: string[], challengeIds: string[]) {
   }));
 }
 
-// Choices follow the three prompts in each published lesson. Keep explanations
-// from the lesson itself so both reading modes teach the same concept.
+// Choices and recaps follow the three prompts in each published lesson.
 function choices(unit: Unit) {
   const entry = unit.language === 'python' ? 'The first print call' : unit.language === 'java' ? 'main' : 'Main';
   return [
@@ -37,7 +37,7 @@ export function activities(unit: Unit) {
     const correct = (unit.sequence + i * 2) % 3;
     const options = [...answers[i]];
     options.splice(correct, 0, options.shift()!);
-    return { prompt, explanation, options, correct };
+    return { prompt, explanation, options, correct, ...questionSupport(unit.language, unit.sequence, i) };
   });
   const python = unit.language === 'python';
   const lines = code.split('\n');

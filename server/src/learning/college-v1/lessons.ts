@@ -1,3 +1,4 @@
+import { questionSupport } from '../question-support';
 import { walkthrough } from './walkthrough';
 import { languages, names, contentId, challengeId, type Language } from '../fundamentals-v1/challenges';
 import { topics, chapters } from './topics';
@@ -160,7 +161,7 @@ export const collegeLessons = languages.flatMap((language) => {
       const correct = (i + k * 2) % 3,
         options = [b, c];
       options.splice(correct, 0, answer);
-      return { prompt, options, correct, explanation };
+      return { prompt, options, correct, explanation, ...questionSupport(language, sequence, k) };
     });
     const syntaxByTopic: Record<number, string> = {
       11:

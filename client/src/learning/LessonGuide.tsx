@@ -1,3 +1,4 @@
+import { KnowledgeCheck, type Question } from "./KnowledgeCheck";
 import { Program, useHighlight, type Documentation } from "./LessonArticle";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -5,10 +6,8 @@ import {
   ArrowRight,
   BookOpen,
   BriefcaseBusiness,
-  Check,
   CheckCheck,
   ChevronLeft,
-  ChevronRight,
   CodeXml,
   Compass,
   Copy,
@@ -17,14 +16,12 @@ import {
   List,
   Play,
   RotateCcw,
-  TriangleAlert,
 } from "lucide-react";
 import type { Exercise } from "../learningPath";
 import { PracticeLinks } from "./LearningJourney";
 
 const ConceptLab = lazy(() => import("./ConceptLab"));
 
-type Question = { prompt: string; options: string[]; correct: number; explanation: string };
 export type Guide = {
   documentation?: Documentation;
   subject?: string;
@@ -56,7 +53,7 @@ const steps = [
   { name: "Discover", icon: Compass },
   { name: "Understand", icon: BookOpen },
   { name: "Explore", icon: CodeXml },
-  { name: "Check yourself", icon: CheckCheck },
+  { name: "Check yourself", icon: CheckCheck, quiz: true },
   { name: "Practice", icon: Flag },
 ];
 
@@ -188,91 +185,6 @@ function ExecutionWalkthrough({ unit }: { unit: Guide }) {
         )}
       </div>
     </>
-  );
-}
-
-export function KnowledgeCheck({ questions }: { questions: Question[] }) {
-  const [current, select] = useState(0);
-  const [answers, setAnswers] = useState<Record<number, { choice?: number; checked?: boolean; show?: boolean }>>({});
-  const q = questions[current];
-  const state = answers[current] ?? {};
-  const update = (patch: typeof state) => setAnswers((old) => ({ ...old, [current]: { ...state, ...patch } }));
-  const correct = state.checked && state.choice === q.correct;
-  return (
-    <div className="quick-check">
-      <div className="quick-header">
-        <h2>Quick check</h2>
-        <div>
-          {questions.map((_, i) => (
-            <button
-              key={i}
-              aria-current={i === current ? "step" : undefined}
-              aria-label={"Question " + (i + 1)}
-              onClick={() => select(i)}
-            >
-              {i + 1}
-            </button>
-          ))}
-        </div>
-      </div>
-      <p>Just for practice. Try as often as you like, or skip ahead.</p>
-      <fieldset key={current}>
-        <legend>{q.prompt}</legend>
-        {q.options.map((option, i) => (
-          <label key={i} data-answer={state.show && q.correct === i}>
-            <input
-              type="radio"
-              name="guess"
-              checked={state.choice === i}
-              onChange={() => update({ choice: i, checked: false, show: false })}
-            />
-            {option}
-          </label>
-        ))}
-      </fieldset>
-      <div role="status">
-        {(state.checked || state.show) && (
-          <div className="check-feedback" data-correct={correct}>
-            {correct ? (
-              <strong>
-                <Check size={18} />
-                You’ve got it!
-              </strong>
-            ) : (
-              state.checked && <strong>Let’s look at that again.</strong>
-            )}
-            {correct || state.show ? (
-              <p>{q.explanation}</p>
-            ) : (
-              <p>Trace the example slowly, or reveal the explanation for a clue.</p>
-            )}
-          </div>
-        )}
-      </div>
-      <div className="walk-buttons">
-        {!state.checked && !state.show && (
-          <button className="learn-btn" disabled={state.choice === undefined} onClick={() => update({ checked: true })}>
-            Check my answer
-          </button>
-        )}
-        {state.checked && !correct && (
-          <button className="quiet-btn" onClick={() => update({ checked: false, choice: undefined, show: false })}>
-            Try again
-          </button>
-        )}
-        {!correct && !state.show && (
-          <button className="quiet-btn" onClick={() => update({ show: true })}>
-            Show explanation
-          </button>
-        )}
-        {current < questions.length - 1 && (
-          <button className="quiet-btn" onClick={() => select(current + 1)}>
-            {correct || state.show ? "Next question" : "Skip for now"}
-            <ChevronRight size={16} />
-          </button>
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -426,8 +338,6 @@ export function LessonGuide({
       ))}
     </>,
     <>
-      <span className="guide-label">Code review</span>
-      <h2>Common mistake</h2>
       <p>{unit.mistake}</p>
       {doc && (
         <div className="correction">
@@ -512,22 +422,13 @@ export function LessonGuide({
         ))}
       </ol>
     </>,
-    <>
-      {unit.questions?.length ? (
-        <KnowledgeCheck questions={unit.questions} />
-      ) : (
-        unit.checks.map(([question, answer]) => (
-          <details key={question}>
-            <summary>{question}</summary>
-            <p>{answer}</p>
-          </details>
-        ))
-      )}
-      <div className="guide-context">
-        <TriangleAlert size={18} />
-        <p>These checks are optional. Nothing here affects your EXP.</p>
-      </div>
-    </>,
+    !unit.questions?.length &&
+      unit.checks.map(([question, answer]) => (
+        <details key={question}>
+          <summary>{question}</summary>
+          <p>{answer}</p>
+        </details>
+      )),
     <>
       <h2>Try it yourself</h2>
       {doc && (
@@ -605,15 +506,34 @@ export function LessonGuide({
               regions.current[i] = node;
             }}
           >
-            <div className="glass-panel lesson-main">
-              {all && (
-                <span className="stage-label">
-                  {i + 1} · {steps[i].name}
-                </span>
-              )}
-              {screen}
-            </div>
-            <aside className="glass-panel lesson-side">{companion[i]}</aside>
+            {steps[i].quiz && unit.questions?.length ? (
+              <KnowledgeCheck
+                questions={unit.questions}
+                title={unit.title}
+                language={unit.language}
+                concept={unit.concept}
+                mistake={companion[i]}
+                stageLabel={
+                  all && (
+                    <span className="stage-label">
+                      {i + 1} · {steps[i].name}
+                    </span>
+                  )
+                }
+              />
+            ) : (
+              <>
+                <div className="glass-panel lesson-main">
+                  {all && (
+                    <span className="stage-label">
+                      {i + 1} · {steps[i].name}
+                    </span>
+                  )}
+                  {screen}
+                </div>
+                <aside className="glass-panel lesson-side">{companion[i]}</aside>
+              </>
+            )}
           </section>
         ))}
       </div>

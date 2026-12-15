@@ -1,0 +1,156 @@
+.quick-check .quick-header h2 {
+  margin: 0;
+  scroll-margin-top: calc(var(--bar) + 180px);
+}
+
+.quick-check .quiz-intro {
+  font-size: 0.94rem;
+  margin-block: 6px 16px;
+}
+
+.guide .quiz-recap {
+  background: var(--soft-accent);
+  color: var(--shell-ink);
+  border: 1px solid var(--glass-line);
+  border-radius: 16px;
+  padding-inline: 16px;
+  min-width: 0;
+}
+
+.guide :is(.quiz-recap, .quiz-reference) summary {
+  min-height: 46px;
+  color: var(--learn-purple);
+  padding: 10px 0;
+  gap: 9px;
+}
+
+.guide :is(.quiz-recap, .quiz-reference) summary svg:first-child:not(:last-child) {
+  margin-left: 0;
+  transform: none;
+}
+
+.guide .quiz-recap p {
+  color: var(--shell-ink);
+  font-size: 1rem;
+  padding: 0 0 14px;
+  line-height: 1.55;
+}
+
+.quiz-recap pre {
+  padding: 14px 16px;
+  overflow-x: auto;
+  margin: 0 0 14px;
+  border-radius: 11px;
+  background: #201930;
+  color: #f6efff;
+  font:
+    0.92rem/1.6 "DM Mono",
+    Consolas,
+    monospace;
+  tab-size: 4;
+}
+
+.quiz-data {
+  overflow: auto;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  background: var(--solid);
+}
+.quiz-data table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94rem;
+}
+.quiz-data :is(th, td) {
+  padding: 8px 12px;
+  text-align: left;
+}
+.quiz-data th {
+  color: var(--learn-purple);
+}
+.quiz-data td {
+  border-top: 1px solid var(--glass-line);
+}
+
+.quick-check legend {
+  line-height: 1.45;
+}
+.quick-check label {
+  min-height: 48px;
+  line-height: 1.45;
+}
+.quick-check label svg {
+  margin-left: auto;
+  flex: none;
+  color: var(--learn-ok);
+}
+.quick-check .quiz-hint .quiet-btn {
+  padding-inline: 6px;
+  color: var(--learn-hint);
+}
+.quiz-hint p {
+  border-left: 3px solid var(--learn-hint);
+  padding: 6px 14px;
+}
+.quick-check .walk-buttons {
+  margin-top: 10px;
+}
+.quick-check .check-feedback {
+  scroll-margin-block: calc(var(--bar) + 180px) 166px;
+}
+.quick-check .check-feedback p {
+  color: var(--shell-ink);
+}
+.step-reader :is(.quiz-recap pre, .quick-check h2, .check-feedback):focus-visible,
+.quick-check label:focus-within {
+  outline: 2px solid var(--learn-purple);
+  outline-offset: 3px;
+}
+.quiz-reference details p {
+  font-size: 1rem;
+}
+.quiz-reference summary {
+  cursor: pointer;
+}
+.quiz-reference details + details {
+  margin-top: 8px;
+}
+@container (min-width:960px) {
+  .quick-check .quick-header h2 {
+    scroll-margin-top: calc(var(--bar) + 44px);
+  }
+  .quick-check .check-feedback {
+    scroll-margin-top: calc(var(--bar) + 20px);
+  }
+}
+@container (max-width: 540px) {
+  .guide .quiz-recap {
+    padding-inline: 12px;
+  }
+  .quiz-recap pre {
+    font-size: 0.86rem;
+    padding: 12px;
+  }
+  .quick-header > div {
+    gap: 6px;
+  }
+  .quick-check .quiz-intro {
+    font-size: 0.94rem;
+    line-height: 1.45;
+  }
+  .quick-check .quick-header {
+    gap: 2px;
+  }
+  .quick-check .quick-header h2 {
+    font-size: 1.1rem;
+  }
+  .quick-check label {
+    padding: 12px;
+  }
+  .quick-check .walk-buttons .learn-btn {
+    width: 100%;
+  }
+  .quick-check .walk-buttons .quiet-btn {
+    padding-inline: 6px;
+  }
+}

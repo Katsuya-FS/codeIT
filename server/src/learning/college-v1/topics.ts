@@ -56,7 +56,7 @@ export const topics: Record<number, Topic> = {
     takeaway: 'A small set of boundary examples turns vague language into a testable contract.',
     quiz: [
       [
-        'What belongs in a decision diamond?',
+        'What belongs inside a decision diamond in a flowchart?',
         'A yes/no condition',
         'An assignment',
         'A receipt',
@@ -64,7 +64,7 @@ export const topics: Record<number, Topic> = {
       ],
       ['Which age distinguishes < 12 from ≤ 12?', '12', '11', '13', 'Both comparisons agree everywhere except 12.'],
       [
-        'Where should invalid ages go?',
+        'Where should the ticket program send an invalid age?',
         'To a rejection branch first',
         'To child pricing',
         'To adult pricing',
@@ -90,7 +90,7 @@ export const topics: Record<number, Topic> = {
     takeaway: 'Make failure states explicit and repeatable.',
     quiz: [
       [
-        'Which is a parsing problem?',
+        'Which situation is a parsing problem during a stock import?',
         'Reading “two” as an integer',
         'A stock level of −2',
         'A count of zero',
@@ -144,7 +144,7 @@ export const topics: Record<number, Topic> = {
         'Behavior should stay stable across the change.',
       ],
       [
-        'Which comment is useful?',
+        'Which comment would help a developer maintain the invoice calculation?',
         'Why cents are rounded down',
         'Increment i by one',
         'Create an integer',
@@ -170,7 +170,7 @@ export const topics: Record<number, Topic> = {
     takeaway: 'Keep durable state distinct from what the screen currently displays.',
     quiz: [
       [
-        'What survives an application restart?',
+        'Which part of an employee directory survives an application restart?',
         'A committed record',
         'A temporary list',
         'A selected row',
@@ -210,7 +210,7 @@ export const topics: Record<number, Topic> = {
     takeaway: 'Every reported number needs a precise definition of its population.',
     quiz: [
       [
-        'What does a counter store?',
+        'What should the payroll report’s eligibility counter store?',
         'How many rows qualify',
         'The largest amount',
         'The last row',
@@ -284,14 +284,14 @@ export const topics: Record<number, Topic> = {
     takeaway: 'Design around behavior callers can rely on.',
     quiz: [
       [
-        'Which models a replaceable battery?',
+        'Which relationship best models a device with a replaceable battery?',
         'Composition',
         'Inheritance from Battery',
         'A global variable',
         'A battery is a component of the device.',
       ],
       [
-        'Different implementations of one operation demonstrate…',
+        'Which principle lets different vehicle types implement the same operation in different ways?',
         'Polymorphism',
         'Parsing',
         'Sorting',
@@ -364,8 +364,8 @@ export const topics: Record<number, Topic> = {
     solution: '80. Doubling the records doubles the work for that scan.',
     takeaway: 'Choose a structure based on the operations used most often.',
     quiz: [
-      ['What is indexed array access?', 'O(1)', 'O(n)', 'O(n²)', 'The address follows directly from the index.'],
-      ['Doubling n roughly multiplies quadratic work by…', '4', '2', '1', 'The square of twice n is four times n squared.'],
+      ['What is the time complexity of reading an array element by its index?', 'O(1)', 'O(n)', 'O(n²)', 'The address follows directly from the index.'],
+      ['By what factor does quadratic work grow when the input size doubles?', '4', '2', '1', 'The square of twice n is four times n squared.'],
       [
         'What does a lookup table usually spend to save time?',
         'Memory',
@@ -394,7 +394,7 @@ export const topics: Record<number, Topic> = {
     quiz: [
       ['Which structure supports undo?', 'Stack', 'FIFO queue', 'Unordered set', 'Undo reverses the latest change first.'],
       [
-        'What follows the current node?',
+        'What tells a traversal where to go from the current linked-list node?',
         'Its next reference',
         'Its price',
         'Its type name',
@@ -433,7 +433,7 @@ export const topics: Record<number, Topic> = {
         'A longer input',
         'A direct answer stops further calls.',
       ],
-      ['Which structure supports BFS?', 'Queue', 'Stack', 'Single counter', 'Earlier discoveries are processed first.'],
+      ['Which structure keeps the next nodes in order for breadth-first search (BFS)?', 'Queue', 'Stack', 'Single counter', 'Earlier discoveries are processed first.'],
       [
         'What prevents cycles from repeating?',
         'A visited set',
@@ -537,7 +537,7 @@ export const topics: Record<number, Topic> = {
     takeaway: 'Normalization reduces contradictory copies. Transactions protect related writes.',
     quiz: [
       [
-        'Which form rules out repeating groups?',
+        'Which normal form first rules out repeating groups?',
         '1NF',
         'An index',
         'A view',
@@ -599,7 +599,7 @@ export const topics: Record<number, Topic> = {
     takeaway: 'A contract gives both programs the same interpretation.',
     quiz: [
       [
-        'Which preserves leading zeros?',
+        'Which data type preserves leading zeros in a customer code?',
         'String',
         'Integer',
         'Boolean',
@@ -613,7 +613,7 @@ export const topics: Record<number, Topic> = {
         'Serialization produces a transport representation.',
       ],
       [
-        'What protects existing readers?',
+        'Which change keeps older applications able to read new messages?',
         'A compatible optional field',
         'Renaming required keys',
         'Changing cents to dollars silently',
@@ -640,7 +640,7 @@ export const topics: Record<number, Topic> = {
     quiz: [
       ['Which method reads a product?', 'GET', 'DELETE', 'POST', 'GET expresses retrieval without a requested change.'],
       [
-        'What does 503 indicate?',
+        'What does HTTP status 503 indicate?',
         'Temporary unavailability',
         'Successful creation',
         'Missing resource',
