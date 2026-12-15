@@ -10,6 +10,7 @@ const pageSize = 25;
 type ScoreRow = {
   userId: string;
   highest: number;
+  retained: number;
   selected: string | null;
   displayName: string;
   earnedPoints: number | string;
@@ -36,14 +37,14 @@ export class LeaderboardsService {
           AND membership.student_user_id = account.id AND membership.status = 'active'
       )` : '';
       const eligible = `
-        SELECT account.id AS userId, account.display_name AS displayName, profile.highest_earned_level AS highest, profile.equipped_title_id AS selected
+        SELECT account.id AS userId, account.display_name AS displayName, profile.college_bonus AS retained, profile.highest_earned_level AS highest, profile.equipped_title_id AS selected
         FROM UserAccounts account INNER JOIN StudentProfiles profile ON profile.user_id = account.id
         WHERE account.status = 'active' AND account.role_name = 'Student' ${membershipFilter}`;
       const scopeParams = classroomId ? [classroomId] : [];
       const scores = await reader.query<ScoreRow[]>(`WITH eligible AS (${eligible}), scores AS (
-        SELECT eligible.userId, eligible.displayName, eligible.highest, eligible.selected, COALESCE(SUM(ledger.points_delta), 0) AS earnedPoints
+        SELECT eligible.userId, eligible.displayName, eligible.retained, eligible.highest, eligible.selected, COALESCE(SUM(ledger.points_delta), 0) AS earnedPoints
         FROM eligible LEFT JOIN PointLedgerEntries ledger ON ledger.student_user_id = eligible.userId
-        GROUP BY eligible.userId, eligible.displayName, eligible.highest, eligible.selected
+        GROUP BY eligible.userId, eligible.displayName, eligible.retained, eligible.highest, eligible.selected
       ) SELECT scores.*, RANK() OVER (ORDER BY earnedPoints DESC) AS placement, COUNT(*) OVER () AS totalEntries
         FROM scores ORDER BY earnedPoints DESC, displayName, userId LIMIT ? OFFSET ?`,
       [...scopeParams, pageSize, (page - 1) * pageSize]);
@@ -56,9 +57,9 @@ export class LeaderboardsService {
 
       const availableLessons = await publishedLessonCount(reader);
       const completed = await completedLessonCounts(reader, scores.map(({ userId }) => userId));
-      const entries = scores.map(({ userId, displayName, earnedPoints: points, placement, highest, selected }) => {
+      const entries = scores.map(({ userId, displayName, earnedPoints: points, placement, retained, highest, selected }) => {
         const earnedPoints = Number(points);
-        const { level } = learnerLevel(earnedPoints, completed.get(userId) ?? 0, availableLessons);
+        const { level } = learnerLevel(earnedPoints, completed.get(userId) ?? 0, availableLessons, !!retained);
         const { activeTitleId } = resolveTitles(level, highest, selected);
         return { rank: Number(placement), displayName, level, activeTitleId, earnedPoints, isYou: userId === viewer.id };
       });

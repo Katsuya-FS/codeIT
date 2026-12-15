@@ -24,7 +24,7 @@ export function selectTitle(level: number, highest: number, titleId: string | nu
 
 // Match learnerLevel at the point of award. A later curriculum change can remove
 // the completion bonus, but earned titles stay in the collection.
-export async function recordEarnedLevels(db: { query(sql: string, params?: unknown[]): Promise<unknown> }, userId?: string) {
+export async function recordEarnedLevels(db: { query(sql: string, params?: unknown[]): Promise<unknown> }, userId?: string, legacy = false) {
   await db.query(`UPDATE StudentProfiles profile
     CROSS JOIN (
       SELECT COUNT(DISTINCT lesson.id) AS available FROM Lessons lesson
@@ -35,10 +35,10 @@ export async function recordEarnedLevels(db: { query(sql: string, params?: unkno
     SET profile.highest_earned_level = GREATEST(profile.highest_earned_level,
       1 + FLOOR((SELECT COALESCE(SUM(points_delta), 0) FROM PointLedgerEntries
         WHERE student_user_id = profile.user_id) / 100)
-      + IF(curriculum.available > 0 AND curriculum.available <= (
+      + IF(${legacy ? '' : 'profile.college_bonus OR '} (curriculum.available > 0 AND curriculum.available <= (
           SELECT COUNT(DISTINCT version.lesson_id) FROM LessonCompletions completion
           JOIN LessonVersions version ON version.id = completion.lesson_version_id
           WHERE completion.student_user_id = profile.user_id
-        ), 1, 0))
+        )), 1, 0))
     ${userId ? 'WHERE profile.user_id = ?' : ''}`, userId ? [userId] : []);
 }

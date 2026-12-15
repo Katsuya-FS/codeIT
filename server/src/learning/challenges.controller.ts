@@ -1,5 +1,5 @@
-import { practiceHints } from './journey';
-import { challenges as curriculum } from './fundamentals-v1/challenges';
+import { taskRegistry } from './college-v1';
+import { simulationConfig, checkLab } from './college-v1/labs';
 import { route } from '../http/route';
 import { BadRequestException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '../http/errors';
 import type { ServerEnvironment } from '../config/environment';
@@ -17,11 +17,12 @@ export class ChallengesController {
     if (!url || !token) throw new ServiceUnavailableException('The local code interpreter is not configured.');
     return { url: url.replace(/\/$/, ''), token };
   }
-  private async ensureRunnable(user: UserAccount, id: string) {
+  private async ensureRunnable(user: UserAccount, id: string, simulated=false) {
     const [profile] = await this.db.query('SELECT user_id FROM StudentProfiles WHERE user_id = ? LIMIT 1', [user.id]);
     if (!profile) throw new ForbiddenException('A learner profile is required.');
     const [challenge] = await this.db.query('SELECT id, language FROM CodingChallenges WHERE id = ? AND status = ?', [id, 'published']);
     if (!challenge) throw new NotFoundException('Challenge not found.');
+    if (!!taskRegistry.get(challenge.id)?.lab !== simulated) throw new BadRequestException('Choose the correct activity workspace.');
     return challenge as { id: string; language: string };
   }
   async coach(user: UserAccount, id: string, body: { code?: string; terminalOutput?: string; conversation?: string; question?: string } | undefined) {
@@ -144,10 +145,35 @@ export class ChallengesController {
       WHERE challenge.status = ? AND (? = 'all' OR challenge.language = ?) ORDER BY challenge.language, challenge.sequence`, [user.id, 'published', language, language]);
     return challenges.map((challenge: { id: string; completed: number | string | boolean }) => ({
       ...challenge,
-      hint: practiceHints.get(challenge.id),
-      details: curriculum.find(task => task.id === challenge.id)?.details,
+      ...taskRegistry.get(challenge.id)?.meta,
+      hint: taskRegistry.get(challenge.id)?.hint,
+      details: taskRegistry.get(challenge.id)?.details,
       completed: Number(challenge.completed) === 1,
     }));
+  }
+  private award(user:UserAccount,id:string) {
+    return this.db.transaction(async (manager) => {
+        await manager.query(
+          'INSERT IGNORE INTO `StudentChallengeCompletions` (`id`,`student_user_id`,`challenge_id`) VALUES (?,?,?)',
+          [randomUUID(), user.id, id],
+        );
+        const pointsInsert = await manager.query(
+          'INSERT IGNORE INTO `PointLedgerEntries` (`id`,`student_user_id`,`source_type`,`source_id`,`points_delta`) VALUES (?,?,?,?,5)',
+          [randomUUID(), user.id, 'challenge', id],
+        ) as { affectedRows?: number };
+        if (pointsInsert.affectedRows) await recordEarnedLevels(manager, user.id);
+        return Number(pointsInsert.affectedRows ?? 0) === 1 ? 5 : 0;
+      });
+  }
+  async simulation(user:UserAccount,id:string,mode:'preview'|'run'|'submit',body?:unknown){
+    const [row]=await this.db.query("SELECT id FROM CodingChallenges WHERE id=? AND status='published'",[id]);
+    const lab=row&&taskRegistry.get(row.id)?.lab;
+    if(!lab)throw new NotFoundException('Simulation unavailable.');
+    if(mode==='preview')return simulationConfig(lab);
+    await this.ensureRunnable(user,row.id,true);
+    const report=checkLab(lab,body,mode==='submit');
+    const pointsAwarded=report.completed?await this.award(user,row.id):0;
+    return {...report,pointsAwarded};
   }
   async submit(user: UserAccount, id: string, body: { code?: string; input?: string }) {
     const challenge = await this.ensureRunnable(user, id);
@@ -183,18 +209,7 @@ export class ChallengesController {
     if (error) return { ...report, status: 'error', message: error, completed: false, pointsAwarded: 0 };
     const completed = passed === total;
     if (completed) {
-      const award = await this.db.transaction(async (manager) => {
-        await manager.query(
-          'INSERT IGNORE INTO `StudentChallengeCompletions` (`id`,`student_user_id`,`challenge_id`) VALUES (?,?,?)',
-          [randomUUID(), user.id, id],
-        );
-        const pointsInsert = await manager.query(
-          'INSERT IGNORE INTO `PointLedgerEntries` (`id`,`student_user_id`,`source_type`,`source_id`,`points_delta`) VALUES (?,?,?,?,5)',
-          [randomUUID(), user.id, 'challenge', id],
-        ) as { affectedRows?: number };
-        if (pointsInsert.affectedRows) await recordEarnedLevels(manager, user.id);
-        return Number(pointsInsert.affectedRows ?? 0) === 1 ? 5 : 0;
-      });
+      const award = await this.award(user,id);
       return { ...report, status: 'passed', completed: true, pointsAwarded: award,
         message: award ? 'All checks passed. You earned 5 points!' : 'All checks passed. This challenge was already completed.' };
     }
@@ -203,6 +218,9 @@ export class ChallengesController {
 }
 
 export const challengesRoutes = (controller: ChallengesController) => [
+  route('GET','/challenges/:id/simulation',{auth:true},({user,param})=>controller.simulation(user(),param('id'),'preview')),
+  route('POST','/challenges/:id/simulation/run',{auth:true,limit:30},({user,param,body})=>controller.simulation(user(),param('id'),'run',body())),
+  route('POST','/challenges/:id/simulation/submissions',{auth:true,limit:10},({user,param,body})=>controller.simulation(user(),param('id'),'submit',body())),
   route('POST', '/challenges/:id/coach', { auth: true, limit: 10, headers: { 'Cache-Control': 'private, no-store' } }, ({ user, param, body }) => controller.coach(user(), param('id'), body())),
   route('POST', '/challenges/:id/run', { auth: true, limit: 30 }, ({ user, param, body }) => controller.run(user(), param('id'), body())),
   route('POST', '/challenges/:id/interactive-sessions', { auth: true, limit: 10 }, ({ user, param, body }) => controller.startInteractiveSession(user(), param('id'), body())),

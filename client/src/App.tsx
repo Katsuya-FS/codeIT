@@ -172,7 +172,7 @@ export default function App() {
         <Route
           path="/challenges"
           element={
-            <ChallengePage student={user?.role === "Student"}
+            <ChallengePage userId={user?.id??""} student={user?.role === "Student"}
               key={user?.id}
               token={accessToken}
               setNotice={setNotice}

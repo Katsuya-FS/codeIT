@@ -4,7 +4,7 @@ import { ArrowRight, Check } from "lucide-react";
 import { Skeleton } from "../Feedback";
 import { apiFetch } from "../api";
 import { languagePath, LearningFeedback, PathMeter, tracks, useLearningPath } from "../learningPath";
-import { LessonReader } from "./LessonArticle";
+import { LessonGuide } from "./LessonGuide";
 import type { Guide } from "./LessonGuide";
 import { progressReward, progressSnapshot, type CompletionCelebration } from "./achievements";
 
@@ -44,10 +44,12 @@ export default function LessonPage({
   if (saved && completed && id) completed.add(id);
   const complete = saved || (!!id && completed?.has(id));
   const course = state.modules.find(module => module.lessons.some(item => item.id === id));
-  const track = tracks.find(item => item.slug === course?.language);
+  const track = lesson?.guide ? tracks.find(item => item.slug === course?.language) : undefined;
   const path = languagePath(state.modules, course?.language ?? "", completed);
   const position = path.lessons.findIndex(item => item.id === id);
-  const next = [...path.lessons.slice(position + 1), ...path.lessons.slice(0, position)].find(item => !completed?.has(item.id));
+  const sequence=track?path.lessons:course?.lessons.filter(item=>!item.subject)??[];
+  const index=sequence.findIndex(item=>item.id===id);
+  const next = [...sequence.slice(index+1),...sequence.slice(0,index)].find(item=>!completed?.has(item.id));
 
   useEffect(() => {
     if (!token) return;
@@ -178,7 +180,7 @@ export default function LessonPage({
       {track && completed && path.total > 0 && <PathMeter name={track.name} count={path.count} total={path.total}/>}
       </header>
       <LearningFeedback state={state} student={student}/>
-      {lesson.guide ? <LessonReader key={lesson.version.id} unit={lesson.guide}
+      {lesson.guide ? <LessonGuide moduleProgress={course && completed ? [course.lessons.filter(row=>completed.has(row.id)).length,course.lessons.length] : undefined} key={lesson.version.id} unit={lesson.guide}
         lessonId={lesson.id} versionId={lesson.version.id} userId={userId!} actions={actions}
         solved={new Set(state.progress.data?.completedChallenges.map(task => task.id))} /> :
         <article className="lesson-body">{lesson.version.content}</article>}

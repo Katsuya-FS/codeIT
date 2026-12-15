@@ -1,7 +1,5 @@
-import { activities } from './journey';
+import { registry, byVersion, moduleInfo, lessonInfo, taskRegistry } from './college-v1';
 import { badgeMilestones } from '../gamification/badges';
-import { documentation } from './documentation';
-import { lessons as fundamentals } from './fundamentals-v1/lessons';
 import { publishedLessonCount, studentSummary } from './student-summary';
 import { courseModuleLanguage } from './course-language';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '../http/errors';
@@ -34,15 +32,15 @@ export class LearningService {
       .orderBy('module.sequence', 'ASC').addOrderBy('lesson.sequence', 'ASC').addOrderBy('version.versionNumber', 'DESC').getMany();
     const published = await this.dataSource.query<{ id: string; title: string; sequence: number; language: string }[]>(
       "SELECT id,title,sequence,language FROM CodingChallenges WHERE status='published' ORDER BY sequence");
-    const byVersion = new Map(fundamentals.map(unit => [unit.versionId, unit]));
+
     return modules.map((module) => ({
       id: module.id, title: module.title, sequence: module.sequence,
-      language: courseModuleLanguage(module.title),
+      language: courseModuleLanguage(module.title), ...moduleInfo(module.id,module.title),
       lessons: module.lessons.map(lesson => {
         const currentVersion = this.latestPublished(lesson.versions);
         const unit = currentVersion && byVersion.get(currentVersion.id);
-        return { id: lesson.id, title: unit?.details.title ?? lesson.title, sequence: lesson.sequence, currentVersion,
-          exercises: unit ? published.filter(task => unit.exercises.includes(task.id)) : [] };
+        return { id: lesson.id, ...lessonInfo(currentVersion?.id ?? ''), title: unit?.details.title ?? lesson.title, sequence: lesson.sequence, currentVersion,
+          exercises: unit ? published.filter(task => unit.exercises.includes(task.id)).map(t=>({...t,...taskRegistry.get(t.id)?.meta})) : [] };
       }),
     }));
   }
@@ -55,23 +53,25 @@ export class LearningService {
     if (!lesson) throw new NotFoundException('Lesson not found.');
     const version = this.latestPublished(lesson.versions, true);
     if (!version) throw new NotFoundException('Lesson not found.');
-    const unit = fundamentals.find(item => item.versionId === version.id && item.id === lessonId);
+    const candidate = byVersion.get(version.id);
+    const unit = candidate?.id === lessonId ? candidate : undefined;
     const exercises = unit ? await this.dataSource.query(
       "SELECT id,title,language,difficulty,sequence FROM CodingChallenges WHERE status='published' AND id IN (?) ORDER BY sequence",
       [unit.exercises]) : [];
     const [attachment] = await this.dataSource.query(`SELECT original_file_name AS fileName FROM \`TeacherLessonSubmissions\`
       WHERE published_lesson_id = ? AND status = 'approved' LIMIT 1`, [lesson.id]);
-    const [nextLesson] = await this.dataSource.query(`SELECT next_lesson.id, next_lesson.title FROM \`Lessons\` next_lesson
+    const following=unit?registry.filter(u=>u.language===unit.language&&u.sequence>unit.sequence).sort((a,b)=>a.sequence-b.sequence).map(u=>u.id):[];
+    const [nextLesson] = unit&&!following.length?[]:await this.dataSource.query(`SELECT next_lesson.id, next_lesson.title FROM \`Lessons\` next_lesson
       INNER JOIN \`CourseModules\` next_module ON next_module.id = next_lesson.module_id
       WHERE next_lesson.status = 'published' AND next_module.status = 'published'
         AND EXISTS (SELECT 1 FROM \`LessonVersions\` next_version WHERE next_version.lesson_id = next_lesson.id AND next_version.status = 'published')
-        AND (next_module.sequence > ? OR (next_module.sequence = ? AND next_lesson.sequence > ?))
-      ORDER BY next_module.sequence ASC, next_lesson.sequence ASC LIMIT 1`, [lesson.module.sequence, lesson.module.sequence, lesson.sequence]);
+        ${unit ? 'AND next_lesson.id IN (?) ORDER BY FIELD(next_lesson.id,?)' :
+          'AND (next_module.sequence > ? OR (next_module.sequence = ? AND next_lesson.sequence > ?)) ORDER BY next_module.sequence ASC, next_lesson.sequence ASC'}
+        LIMIT 1`,unit?[following,following]:[lesson.module.sequence, lesson.module.sequence, lesson.sequence]);
     return {
       id: lesson.id, title: lesson.title, module: { id: lesson.module.id, title: lesson.module.title }, version,
       guide: unit ? {
-        ...unit.details, ...activities(unit), sequence: unit.sequence, language: unit.language, exercises,
-        documentation: documentation(unit.language, unit.sequence),
+        ...unit.details, exercises: exercises.map((t:{id:string})=>({...t,...taskRegistry.get(t.id)?.meta})),
       } : undefined,
       attachment: attachment ? { fileName: attachment.fileName, url: `/lessons/${lesson.id}/file` } : null,
       nextLesson: nextLesson ? { id: nextLesson.id, title: nextLesson.title } : null,
@@ -110,10 +110,28 @@ export class LearningService {
     const [availableChallenges] = await this.dataSource.query("SELECT COUNT(*) AS total FROM `CodingChallenges` WHERE status = 'published'");
     const challenges = await this.dataSource.query('SELECT challenge.id, challenge.title, challenge.language, completion.completed_at AS completedAt FROM `StudentChallengeCompletions` completion INNER JOIN `CodingChallenges` challenge ON challenge.id = completion.challenge_id WHERE completion.student_user_id = ? ORDER BY completion.completed_at DESC', [userId]);
     const { currentLevelExp } = summary;
+    const solved=new Set(challenges.map((t:{id:string})=>t.id));
+    const read=new Set(rows.map(row=>row.lessonVersion.lesson.id));
+    const projects=challenges.flatMap((t:{id:string})=>{
+      const meta=taskRegistry.get(t.id)?.meta;
+      return meta?.project?[{...t,...meta}]:[];
+    });
+    const published = await this.dataSource.query<{moduleId:string;lessonId:string;versionId:string}[]>(`
+      SELECT m.id AS moduleId,l.id AS lessonId,v.id AS versionId FROM CourseModules m JOIN Lessons l ON m.id=l.module_id
+      JOIN LessonVersions v ON v.lesson_id=l.id WHERE m.status='published' AND l.status='published' AND v.status='published'
+      AND v.version_number=(SELECT MAX(version_number) FROM LessonVersions WHERE lesson_id=l.id AND status='published')`);
+    const liveTasks=await this.dataSource.query<{id:string}[]>("SELECT id FROM CodingChallenges WHERE status='published'");
+    const available=new Set(liveTasks.map(t=>t.id));
+    const moduleProgress=[...new Set(published.map(p=>p.moduleId))].map(moduleId=>{
+      const items=published.filter(p=>p.moduleId===moduleId);
+      const ids=new Set(items.flatMap(p=>byVersion.get(p.versionId)?.exercises??[]).filter(id=>available.has(id)));
+      return {moduleId,lessons:items.length,completedLessons:items.filter(p=>read.has(p.lessonId)).length,
+        activities:ids.size,completedActivities:[...ids].filter(id=>solved.has(id)).length};
+    });
     return {
       completedLessons: rows.map((row) => ({ lessonId: row.lessonVersion.lesson.id, lessonTitle: row.lessonVersion.lesson.title, language: courseModuleLanguage(row.lessonVersion.lesson.module.title), moduleTitle: row.lessonVersion.lesson.module.title, version: row.lessonVersion.versionNumber, completedAt: row.completedAt })),
       milestones: badgeMilestones(rows.map(row => row.lessonVersion.lesson.id), challenges.map((row: { id: string }) => row.id)),
-      completedChallenges: challenges,
+      completedChallenges: challenges, projects, moduleProgress,
       ...summary, availableChallengeCount: Number(availableChallenges.total), nextLevelExp: 100, expToNextLevel: 100 - currentLevelExp,
       levelProgressPercent: currentLevelExp,
     };

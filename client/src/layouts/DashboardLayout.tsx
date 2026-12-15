@@ -84,7 +84,7 @@ function Shell({ children, logout, welcoming }: { children: ReactNode; logout: (
     wasWelcoming.current = welcoming;
   }, [welcoming]);
   const desktop = width >= 1200;
-  const practice = pathname === "/challenges";
+  const practice = pathname === "/challenges" || pathname.startsWith("/lessons/");
   const [practiceExpanded, setPracticeExpanded] = useState(false);
   useEffect(() => { if (!practice) setPracticeExpanded(false); }, [practice]);
   const compact = !desktop || (practice ? !practiceExpanded : collapsed);

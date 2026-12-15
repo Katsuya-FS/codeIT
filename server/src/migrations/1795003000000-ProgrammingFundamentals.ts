@@ -6,7 +6,7 @@ import { recordEarnedLevels } from '../gamification/level-titles';
 export class ProgrammingFundamentals1795003000000 implements MigrationInterface {
   async up(q: QueryRunner) {
     // Capture the completion bonus before expanding the published catalog.
-    await recordEarnedLevels(q);
+    await recordEarnedLevels(q, undefined, true);
     const [last] = await q.query('SELECT MAX(sequence) AS lastSequence FROM CourseModules');
     for (const [index, language] of languages.entries()) {
       const module = lessons.find(item => item.language === language)!;

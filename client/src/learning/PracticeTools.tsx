@@ -44,16 +44,16 @@ export function ChallengeNavigator({ tasks, active, choose }: {
     <h2>Your journey</h2>
     <small>{completed} of {tasks.length} completed</small>
     <progress value={completed} max={tasks.length} aria-label="Challenges completed"/>
-    {["Getting started","Business logic","Applied programming"].map((title, i) => {
-      const group = tasks.filter(t => t.sequence <= 6 ? i === 0 : t.sequence <= 12 ? i === 1 : i === 2);
+    {[...new Set(tasks.map(t=>t.module??"More practice"))].map(title => {
+      const group = tasks.filter(t => (t.module??"More practice")===title);
       if (!group.length) return null;
       const current = group.some(t => t.id === active);
       return <details key={title} open={current}>
         <summary><ChevronRight size={15}/>{title}<small>{group.filter(t => t.completed).length}/{group.length}</small></summary>
         {group.map(task => <button key={task.id} aria-current={active === task.id ? "step" : undefined}
           data-solved={!!task.completed} onClick={() => choose(task.id)}>
-          <span>{task.completed ? <Check size={15} aria-label="Completed"/> : task.sequence === 15 ? <Flag size={15}/> : task.sequence}</span>
-          {task.title}
+          <span>{task.completed ? <Check size={15} aria-label="Completed"/> : task.project ? <Flag size={15}/> : task.sequence}</span>
+          <div>{task.title}{task.kind==="simulation" && <small> · Simulation</small>}</div>
         </button>)}
       </details>;
     })}

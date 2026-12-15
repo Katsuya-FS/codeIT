@@ -25,7 +25,7 @@ export function PathsPage() {
   const state = useLearningPath(token, student);
   const [params, setParams] = useSearchParams();
   const track = tracks.find(t => t.slug === params.get("language"));
-  const general = state.modules.some(m => m.language === "general");
+  const general = state.modules.some(m => m.language === "general"||m.lessons.some(l=>!l.subject));
   const language = track?.slug ?? (general && params.get("language") === "general" ? "general" : "all");
   useLayoutEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -38,11 +38,11 @@ export function PathsPage() {
     else next.set(key, value);
     setParams(next, { replace: key === "q" });
   }
-  const modules = state.modules.filter(m => language === "all" || m.language === language)
-    .map(m => ({ ...m, lessons: m.lessons.filter(l => (m.title + " " + l.title).toLowerCase().includes(term)) }))
+  const modules = state.modules.filter(m => language === "all" || language==="general" || m.language === language)
+    .map(m => ({ ...m, lessons: m.lessons.filter(l => (language!=="general"||!l.subject)&&[m.title,l.title,l.subject,l.skills,...(l.exercises??[]).map(t=>t.title)].join(" ").toLowerCase().includes(term)) }))
     .filter(m => m.lessons.length);
   const controls = <div className="learning-filters">
-    <input aria-label="Search lessons" placeholder="Search lessons and modules" type="search" value={q} onChange={e => filter("q", e.target.value)} />
+    <input aria-label="Search lessons" placeholder="Search lessons, skills or subject codes" type="search" value={q} onChange={e => filter("q", e.target.value)} />
     <LanguageSelect value={language} onChange={value => filter("language", value)} filter general={general} />
   </div>;
   const results = modules.length ? <LearningJourney chapters={modules} language={language}
@@ -61,7 +61,7 @@ export function PathsPage() {
       <LearningFeedback student={student} state={state} />
       {state.catalog.data && (term || language === "general" ? results : <>
         <LanguageCards state={state} />
-        {general && <Link to="/learning-paths?language=general">Browse general lessons</Link>}
+        {general && <Link to="/learning-paths?language=general">Browse general and instructor lessons</Link>}
       </>)}
     </main>}
   </ResourceState>;
@@ -82,6 +82,14 @@ export function ProgressPage() {
           progress={state.completed && path.total ? { count: path.count, total: path.total } : undefined} />;
       })}
     </Panel><ChallengeProgressPanel catalog={challenges} student /></div>
+    <section id="projects" className="glass-panel portfolio">
+      <h2>Completed projects</h2><p>Private to you · Revisit a project whenever you like.</p>
+      <div>{data?.projects?.map(project=><Link key={project.id} to={"/challenges?language="+project.language+"&challenge="+project.id}>
+        <small>{tracks.find(t=>t.slug===project.language)?.name} · {project.subject} · {project.kind==="simulation"?"Simulation":"Code"}</small>
+        <strong>{project.title}</strong><span>{project.skills}</span>
+        <small>{new Date(project.completedAt).toLocaleDateString()} · Revisit →</small></Link>)}
+        {data&&!data.projects?.length&&<Link to="/learning-paths">Find your first project →</Link>}</div>
+    </section>
     <Panel title="Completion history">{data ? <History data={data} full /> : error &&
       <Retry label="completion history" retry={retry} />}</Panel>
     </main>

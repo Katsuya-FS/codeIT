@@ -1,16 +1,34 @@
 # CodeIT
 
-CodeIT is a Java fundamentals learning platform. The approved architecture and delivery decisions are documented in [ARCHITECTURE_DELIVERY_PLAN.md](./ARCHITECTURE_DELIVERY_PLAN.md).
+CodeIT is a self-paced learning platform for Java, Python and C#. The approved architecture and delivery decisions are documented in [ARCHITECTURE_DELIVERY_PLAN.md](./ARCHITECTURE_DELIVERY_PLAN.md).
 
 ## Project status
 
-The project includes a React/Vite client, a Next.js API on Node.js, MySQL/TypeORM, registration/login, versioned lessons, classroom management, multiple-choice quizzes, and challenge tracks in Java, Python, and C#. Each language has fifteen matching challenges and independent completion progress. Teachers can assign published challenges in any supported language. First-time lesson, quiz, and challenge completions award 5 points in an idempotent ledger. The local interpreter evaluates bounded educational subsets for all three languages; it does not invoke a compiler or run arbitrary programs.
+The project includes a React/Vite client, a Next.js API on Node.js, MySQL/TypeORM, registration/login, versioned lessons, classroom management, multiple-choice quizzes, and challenge tracks in Java, Python, and C#. Each language has 28 guided lessons and 33 activities with independent completion progress. Teachers can assign published challenges in any supported language. First-time lesson, quiz, and challenge completions award 5 points in an idempotent ledger. The local interpreter evaluates bounded educational subsets for all three languages; it does not invoke a compiler or run arbitrary programs.
 
 Choose Discover, Understand, Explore, Check yourself or Practice to jump between lesson steps. View all switches to the continuous reader. Reading position is local to the student, lesson and published version. Ungraded checks are optional. Seven badges per language come from existing completions of built-in activities and award no additional EXP. Instructor content remains separate from these milestone counts.
 
-Each track includes six Foundations lessons and four Applied Fundamentals lessons with runnable examples, three self-checks per lesson and direct practice links. The 45 challenges include three inventory projects. Run `npm --workspace server run test:fundamentals` to check the examples, reference solutions, incomplete starters and interpreter limits.
+## Curriculum coverage
 
-Build before running `npm run db:migrate`. The ProgrammingFundamentals migration updates the original built-in challenge fixtures in place and adds published lesson versions. Back up existing deployments before upgrading. The curriculum migration is forward-only because assignments and completions can refer to the new activities. Expanding the curriculum changes progress denominators and can affect the all-lessons bonus. Earned titles and ledger entries are retained.
+Each language has 10 foundation lessons and 18 college lessons. Every lesson includes three optional questions. In Practice, students can open a lesson reference without leaving their work. Reading positions persist per student and published version. Browser tab storage keeps unfinished code and simulation configurations when available.
+
+| Subject | Lesson numbers | Coding activities | Simulations | Final project |
+|---|---|---|---|---|
+| Foundations | 1–10 | 1–15 | — | Inventory Management System |
+| CC2 · Decisions, validation and tests | 11–12 | 16–17 | — | Retail Checkout System |
+| CC3 · Refactoring, storage and reporting | 13–15 | 18, 20 | 19 | Employee Payroll Report |
+| PF101 · Objects, inheritance and events | 16–18 | 21 | 22–23 | Library Borrowing Application |
+| CC4 · Structures, traversal and search | 19–22 | 24–25, 27 | 26 | Customer Support Queue |
+| IM101 · Keys, normalization and SQL | 23–25 | — | 28–30 | Online Store Database |
+| IPT101 · Interoperability, APIs and recovery | 26–28 | 31 | 32–33 | Integrated Ordering System |
+
+The versioned [catalog](./server/src/learning/college-v1/index.ts) maps lesson IDs to activity IDs through `registry` and `taskRegistry`. Use those IDs for links. Display numbers can differ from database order on customized installations.
+
+The simulation API uses `GET /challenges/:id/simulation` for public fields, a starting configuration and one example. Send an ordered array of field values in `{ "values": [...] }` to `POST /challenges/:id/simulation/run` for the sample or `POST /challenges/:id/simulation/submissions` for all scenarios. Only a fully passing submission can award the existing 5 EXP once. No simulation requires an external service, an AI review or direct SQL execution. The reporting exercise supports one inner join between customers and orders, equality filters on status and month, grouping by customer ID and SUM of amounts. Results are compared in customer ID order. Illustrative API and GUI snippets are for reading.
+
+Run `npm --workspace server run test:fundamentals` and `npm --workspace server run test:college` to check example outputs, incomplete starters, reference solutions, simulation rules and grading behavior.
+
+Back up existing deployments. Build before running `npm run db:migrate` and restart the API after the migration. CollegeCurriculum adds modules and activities and records the existing all-lessons level bonus before the catalog expands. Learners retain their previous rewards and foundation badges. This migration is forward-only because assignments and completions may refer to published activities.
 
 Run sample compares the public example. Interactive run accepts student input. Only Submit solution records a completion, after all public and hidden checks pass. Output comparison normalizes CRLF and trims trailing whitespace while preserving internal formatting. Hidden results are reported as counts. The tutor's advisory 100-point score includes proportional correctness (50), readability (15), maintainability (15), efficiency (10) and robustness (10). A missing review does not affect EXP.
 

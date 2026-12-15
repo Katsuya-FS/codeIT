@@ -13,9 +13,9 @@ export const badgeCatalog = [
   { key: "first-solution", name: "First Solution", icon: CodeXml, goal: "Solve your first challenge", achievement: "First challenge solved" },
   { key: "knowledge-explorer", name: "Knowledge Explorer", icon: Compass, goal: "Complete 5 lessons", achievement: "5 lessons completed" },
   { key: "problem-solver", name: "Problem Solver", icon: Puzzle, goal: "Solve 5 challenges", achievement: "5 challenges solved" },
-  { key: "fundamentals-scholar", name: "Fundamentals Scholar", icon: GraduationCap, goal: "Complete all 10 lessons", achievement: "All 10 lessons completed" },
+  { key: "fundamentals-scholar", name: "Fundamentals Scholar", icon: GraduationCap, goal: "Complete 10 foundation lessons", achievement: "10 foundation lessons completed" },
   { key: "project-builder", name: "Project Builder", icon: Package, goal: "Complete the inventory project", achievement: "Inventory project completed" },
-  { key: "language-champion", name: "Language Champion", icon: Crown, goal: "Complete 10 lessons and 15 challenges", achievement: "10 lessons and 15 challenges completed" },
+  { key: "language-champion", name: "Language Champion", icon: Crown, goal: "Complete the 10 foundation lessons and first 15 challenges", achievement: "10 lessons and 15 challenges completed" },
 ];
 
 export function badges({ earnedBadgeKeys = [] }: Milestones) {

@@ -17,22 +17,22 @@ export async function publishedLessonCount(db: ProgressReader) {
   return Number(availableLessons?.total ?? 0);
 }
 
-export function learnerLevel(totalPoints: number, completedLessons: number, availableLessons: number) {
+export function learnerLevel(totalPoints: number, completedLessons: number, availableLessons: number, retained = false) {
   const lessonsComplete = availableLessons > 0 && completedLessons >= availableLessons;
-  return { level: Math.floor(totalPoints / 100) + 1 + Number(lessonsComplete), lessonsComplete };
+  return { level: Math.floor(totalPoints / 100) + 1 + Number(lessonsComplete || retained), lessonsComplete };
 }
 
 export async function studentSummary(db: ProgressReader, userId: string) {
   const lessonCounts = await completedLessonCounts(db, [userId]);
   const [challengeStats] = await db.query('SELECT COUNT(*) AS total FROM `StudentChallengeCompletions` WHERE student_user_id = ?', [userId]);
   const availableLessonCount = await publishedLessonCount(db);
-  const [points] = await db.query(`SELECT profile.highest_earned_level, profile.equipped_title_id,
+  const [points] = await db.query(`SELECT profile.college_bonus, profile.highest_earned_level, profile.equipped_title_id,
     COALESCE(SUM(ledger.points_delta),0) AS total FROM StudentProfiles profile
     LEFT JOIN PointLedgerEntries ledger ON ledger.student_user_id = profile.user_id
-    WHERE profile.user_id = ? GROUP BY profile.user_id, profile.highest_earned_level, profile.equipped_title_id`, [userId]);
+    WHERE profile.user_id = ? GROUP BY profile.user_id, profile.college_bonus, profile.highest_earned_level, profile.equipped_title_id`, [userId]);
   const total = lessonCounts.get(userId) ?? 0;
   const totalPoints = Number(points?.total ?? 0);
-  const { level, lessonsComplete } = learnerLevel(totalPoints, total, availableLessonCount);
+  const { level, lessonsComplete } = learnerLevel(totalPoints, total, availableLessonCount, !!points?.college_bonus);
   const currentLevelExp = totalPoints % 100;
   const titles = resolveTitles(level, points?.highest_earned_level, points?.equipped_title_id);
   return { titles, level, total, completedChallengeCount: Number(challengeStats.total), availableLessonCount, totalPoints, lessonsComplete, currentLevelExp };

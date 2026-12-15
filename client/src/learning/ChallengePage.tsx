@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, CodeXml, List, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { apiFetch } from "../api";
-import { tracks, type ChallengeProgress } from "../learningPath";
+import { tracks, useLearningResource, type ChallengeProgress } from "../learningPath";
 import { EmptyState, Skeleton } from "../Feedback";
 import CodingTutor from "../CodingTutor";
 import type { PracticeLanguage } from "../ChallengeEditor";
@@ -11,6 +11,18 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { type CompletionCelebration, progressReward, progressSnapshot, stageLabel } from "./achievements";
 import { Assessment, diagnostic, type Grade, type Comparison } from "./Assessment";
 import { ChallengeNavigator, PracticeActionBar, SidePanel } from "./PracticeTools";
+
+const Simulation=lazy(()=>import("./Simulation"));
+function LessonReference({id,token}:{id:string;token:string|null}){
+  const {data,error,retry}=useLearningResource<{title:string;guide?:{title:string;concept:string;practice:string;syntax:string;code:string;documentation?:{explanation:string}}}>(token,"/lessons/"+id);
+  const guide=data?.guide;
+  return <section className="lesson-peek"><span className="guide-label">Lesson reference</span>
+    {error?<button className="quiet-btn" onClick={retry}>Retry</button>:!data?<Skeleton label="Loading lesson"/>:
+      <><h2>{guide?.title??data.title}</h2><p>{guide?.concept}</p><p>{guide?.documentation?.explanation}</p>
+        {guide&&<><pre>{guide.code}</pre><p>{guide.syntax}</p><strong>Professional practice</strong><p>{guide.practice}</p></>}
+        <Link to={"/lessons/"+id}>Read full lesson →</Link></>}
+  </section>;
+}
 
 const ChallengeEditor = lazy(() => import("../ChallengeEditor"));
 
@@ -25,12 +37,12 @@ type Challenge = ChallengeProgress & {
   sampleOutput: string;
 };
 export default function ChallengePage({
-  student,
+  student, userId,
   token,
   setNotice,
   onCelebrate,
 }: {
-  student: boolean; token: string | null;
+  student: boolean; userId:string; token: string | null;
   setNotice: (message: string) => void;
   onCelebrate: (celebration: CompletionCelebration) => void;
 }) {
@@ -43,6 +55,10 @@ export default function ChallengePage({
   const items = catalog?.language === language ? catalog.items : [];
   const selected = items.find((item) => item.id === requestedChallenge) ?? items.at(0);
   const selectedId = selected?.id;
+  const progressBefore=useRef<Awaited<ReturnType<typeof progressSnapshot>>>(null);
+  const draftPrefix="codeit.draft."+userId+".";
+  const [beside,setBeside]=useState(false);
+  const [size,resize]=useState(53);
   const drafts = useRef(new Map<string, string>());
 
   const [grading, setGrading] = useState(false);
@@ -52,8 +68,9 @@ export default function ChallengePage({
   const testedSource = useRef<string | undefined>(undefined);
   const saveDraft = useCallback((id: string, code: string) => {
     drafts.current.set(id, code);
+    try{sessionStorage.setItem(draftPrefix+id,code);}catch{/* session only */}
     setEditedSinceTest(testedSource.current !== undefined && testedSource.current !== code);
-  }, []);
+  }, [draftPrefix]);
   const [runningSample, setRunningSample] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
@@ -67,7 +84,7 @@ export default function ChallengePage({
   const [interactiveRunning, setInteractiveRunning] = useState(false);
   const [submission, setSubmission] = useState<string>();
   const [brief, setBrief] = useState<"example"|"rules"|null>(null);
-  const [panel, setPanel] = useState<"map"|"tutor"|null>(null);
+  const [panel, setPanel] = useState<"map"|"tutor"|"reference"|null>(null);
   const [expanded, setExpanded] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const studio = useRef<HTMLElement>(null);
@@ -124,7 +141,9 @@ export default function ChallengePage({
   }, [language, selectedId]);
 
   function sourceFor(challenge: Challenge) {
-    return drafts.current.get(challenge.id) ?? challenge.starterCode;
+    let saved=null;
+    try{saved=sessionStorage.getItem(draftPrefix+challenge.id);}catch{/* session only */}
+    return drafts.current.get(challenge.id) ?? saved ?? challenge.starterCode;
   }
   function appendTerminal(text: string) {
     terminalRef.current = (terminalRef.current + text).slice(-10_000);
@@ -287,6 +306,7 @@ export default function ChallengePage({
           title: selected.title,
           points: body.pointsAwarded,
           ...progressReward(previousLevel, updatedLevel, language),
+          project: selected.project,
         });
       }
       setSubmission(code);
@@ -408,13 +428,14 @@ export default function ChallengePage({
     if (id !== selectedId) setSearchParams({language, challenge:id}, {replace:true});
   }
   const navigator = selected && <ChallengeNavigator tasks={items} active={selected.id} choose={choose}/>;
+  const reference=selected?.lessonId??fromLesson;
   return <main className="practice-studio" data-focus={focusMode} ref={studio}>
     <div className="studio-top">
       <Link to={back} aria-label={fromLesson ? "Back to lesson" : "Back to " + track.name + " path"}>
         <ArrowLeft size={17}/><span>{fromLesson ? "Back to lesson" : track.name + " path"}</span>
       </Link>
       <LanguageSelect value={language} onChange={language => setSearchParams({ language })} />
-      <span className="studio-position">{selected && "Challenge " + selected.sequence + " of " + items.length}</span>
+      <span className="studio-position">{selected && "Challenge " + (items.indexOf(selected)+1) + " of " + items.length}</span>
       <button className="quiet-btn map-trigger" onClick={() => setPanel("map")} aria-haspopup="dialog"><List size={18}/>Challenges</button>
       <button className="quiet-btn focus-trigger" aria-pressed={focusMode} onClick={() => setFocusMode(!focusMode)}>
         {focusMode ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}{focusMode ? "Show journey" : "Focus mode"}
@@ -426,10 +447,26 @@ export default function ChallengePage({
       <div className="studio-layout">
         <aside className="desktop-map">{navigator}</aside>
         <div className="studio-work" key={selected.id}>
+          {selected.kind==="simulation"?<Suspense fallback={<Skeleton label="Loading simulation"/>}>
+            <Simulation id={selected.id} token={token} student={student} storage={draftPrefix+selected.id} back={back}
+              reference={()=>setPanel("reference")} next={next?()=>choose(next.id):undefined}
+              beforeSubmission={async()=>{progressBefore.current=selected.completed?null:await progressSnapshot();}}
+              complete={async points=>{
+                const activeVisit=visit.current;
+                const before=progressBefore.current;
+                setCatalog(current=>current&&({...current,items:current.items.map(t=>t.id===selected.id?{...t,completed:true}:t)}));
+                window.dispatchEvent(new Event("codeit-progress-updated"));
+                if(points){
+                  const after=await progressSnapshot();
+                  if(activeVisit===visit.current)onCelebrate({title:selected.title,activity:"challenge",points,
+                    ...progressReward(before,after,language),project:selected.project});
+                }
+              }}/>
+          </Suspense>:<>
           <section className="studio-paper" ref={paper} aria-label="Challenge workspace">
             <div className="task-brief">
               <div className="task-heading"><h1 tabIndex={-1} ref={heading}>{selected.title}</h1>
-                <span>{selected.completed ? "Completed" : stageLabel(selected.sequence)}</span>
+                <span>{selected.completed ? "Completed" : selected.project?"Project":selected.subject??stageLabel(selected.sequence)}</span>
               </div>
               <p>{selected.details?.objective ?? selected.statement}</p>
               <div className="brief-buttons">
@@ -437,6 +474,9 @@ export default function ChallengePage({
                   <CodeXml size={16}/>Example<ChevronDown size={14}/></button>
                 <button aria-expanded={brief === "rules"} onClick={() => setBrief(brief === "rules" ? null : "rules")}>
                   <BookOpen size={16}/>Requirements<ChevronDown size={14}/></button>
+                {reference&&<button onClick={()=>setPanel("reference")}><BookOpen size={16}/>Lesson</button>}
+                <button className="split-switch" aria-pressed={beside} onClick={()=>setBeside(!beside)}>{beside?"Stack panels":"Side by side"}</button>
+                <input className="studio-resize" type="range" title="Editor size" aria-label="Editor size" min={35} max={65} value={size} onChange={e=>resize(Number(e.target.value))}/>
               </div>
               {brief === "example" && <div className="sample-box">
                 <div>Example input<pre>{selected.sampleInput || "(no input)"}</pre></div>
@@ -447,6 +487,7 @@ export default function ChallengePage({
                   <strong>Good practice</strong><p>{selected.details.practice}</p></> : selected.statement}
               </div>}
             </div>
+            <div className="code-split" data-beside={beside} style={{"--share":size+"%","--editor-vh":(size-53)+"vh"} as React.CSSProperties}>
             <Suspense fallback={<div className="editor-placeholder"><Skeleton label="Loading editor" /></div>}>
               <ChallengeEditor key={editorKey} challengeId={selected.id} language={language} initialCode={sourceFor(selected)}
                 filename={language === "python" ? "main.py" : language === "java" ? "Main.java" : "Program.cs"}
@@ -483,18 +524,22 @@ export default function ChallengePage({
                 </form>}
               </>}
               {message && <p className="console-notice" role="status">{message}</p>}
-            </section>
+            </section></div>
           </section>
           {student ? <PracticeActionBar grading={grading} sampling={runningSample} running={interactiveRunning}
             start={startInteractive} sample={runSample} stop={stopInteractive} submit={submitForGrading} help={() => setPanel("tutor")}/> :
             <footer className="practice-actions">Practice preview · Running and submitting require a student profile.</footer>}
           {resetting && <ConfirmDialog title="Reset code?" detail="Replace your edits with the starter code for this challenge?"
             action="reset" close={() => setResetting(false)} confirm={async () => {
-              drafts.current.delete(selected.id); setEditorKey(n=>n+1); resetTerminal(); setSubmission(undefined);
+              drafts.current.delete(selected.id); try{sessionStorage.removeItem(draftPrefix+selected.id);}catch{/* session only */} setEditorKey(n=>n+1); resetTerminal(); setSubmission(undefined);
             }}/>}
           <SidePanel open={panel === "tutor"} side="right" name="Coding Tutor" close={() => setPanel(null)}>
             {student ? <CodingTutor challengeId={selected.id} token={token} readSource={() => sourceFor(selected)}
               submitted={submission} hint={hint}/> : <div className="task-brief"><h2>Teaching hint</h2><p>{hint}</p></div>}
+          </SidePanel>
+          </>}
+          <SidePanel open={panel==="reference"} side="right" name="Lesson reference" close={()=>setPanel(null)}>
+            {panel==="reference"&&reference&&<LessonReference id={reference} token={token}/>}
           </SidePanel>
           <SidePanel open={panel === "map"} side="left" name="Challenge list" close={() => setPanel(null)}>
             {panel === "map" && navigator}

@@ -18,6 +18,7 @@ import './profile/badges.css';
 import './learning/fundamentals.css';
 import './learning/journey.css';
 import './learning/studio.css';
+import './learning/college.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>,

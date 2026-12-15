@@ -13,18 +13,20 @@ export const tracks = [
   { slug: "python", name: "Python", description: "Write small scripts that turn a sequence of steps into a working program.", logo: pythonLogo },
   { slug: "csharp", name: "C#", description: "Build programs with C# types and methods while learning the foundations of .NET.", logo: csharpLogo },
 ];
-export type Exercise = { id: string; title: string; language: string; sequence: number };
+export type ActivityInfo = { kind?: "code"|"simulation"; project?: boolean; skills?:string; lessonId?:string; module?:string; subject?:string };
+export type Exercise = ActivityInfo & { id: string; title: string; language: string; sequence: number };
 export type Milestones = { lessonCount: number; challengeCount: number; project: boolean; earnedBadgeKeys: string[] };
-export type Lesson = { exercises?: Exercise[]; id: string; title: string; sequence: number; currentVersion: { id: string } | null };
-export type CourseModule = { id: string; title: string; sequence: number; language: string; lessons: Lesson[] };
+export type Lesson = ActivityInfo & { exercises?: Exercise[]; id: string; title: string; sequence: number; currentVersion: { id: string } | null };
+export type CourseModule = { label?:string; subject?:string; id: string; title: string; sequence: number; language: string; lessons: Lesson[] };
 export type Progress = {
+  projects?: (ActivityInfo & {id:string;language:string;title:string;completedAt:string})[];
   milestones?: Record<string, Milestones>;
   titles: TitleState;
   completedChallenges: { id: string; title: string; completedAt: string; language?: string }[];
   completedLessons: { lessonId: string; lessonTitle: string; completedAt: string; language?: string }[]; total: number; completedChallengeCount: number;
   availableLessonCount: number; availableChallengeCount: number; totalPoints: number; level: number; levelProgressPercent: number;
 };
-export type ChallengeProgress = {
+export type ChallengeProgress = ActivityInfo & {
   id: string;
   title: string;
   language: string;
@@ -86,7 +88,8 @@ export function useLearningPath(token: string | null, student: boolean) {
 }
 
 export function languagePath(modules: CourseModule[], slug: string, completed: Set<string> | null) {
-  const chapters = modules.filter(module => module.language === slug);
+  const chapters = modules.filter(module => module.language === slug).map(module=>({...module,
+    lessons:module.lessons.filter(l=>slug==="general"||l.subject)})).filter(m=>m.lessons.length);
   const lessons = chapters.flatMap(module => module.lessons);
   const count = lessons.filter(lesson => completed?.has(lesson.id)).length;
   const next = completed ? lessons.find(lesson => !completed.has(lesson.id)) : undefined;

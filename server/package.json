@@ -16,6 +16,7 @@
     "report:weekly-practice": "node -r ts-node/register src/report-weekly-practice.ts",
     "lint": "eslint \"src/**/*.ts\"",
     "test:assistants": "node -r ts-node/register --test test/assistants.test.cjs",
+    "test:college": "node -r ts-node/register --test test/college.test.mjs",
     "test:fundamentals": "node -r ts-node/register --test test/fundamentals.test.mjs",
     "test:titles": "node -r ts-node/register --test test/titles.test.cjs",
     "test:badges": "node -r ts-node/register --test test/badges.test.cjs test/journey.test.cjs",
