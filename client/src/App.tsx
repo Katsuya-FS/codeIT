@@ -54,6 +54,7 @@ import {
   Check,
   CircleAlert,
   Code2,
+  Eye,
   LoaderCircle,
   LockKeyhole,
   Plus,
@@ -374,6 +375,7 @@ function AuthPage({
   const [feedback, setFeedback] = useState<AuthErrors>({});
   const [serverErrors, setServerErrors] = useState<AuthErrors>({});
   const [formError, setFormError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const timers = useRef<Partial<Record<AuthField, number>>>({});
   useEffect(() => {
     prefetchAuthPublicKey(api);
@@ -403,24 +405,43 @@ function AuthPage({
     const success = name === "password" ? "Password length requirement met." :
       name === "email" ? "Email format looks good." : "Name looks good.";
     const hint = isRegister && name === "password" ? "Use at least 10 characters." : "";
+    const inputType = name === "displayName" ? "text" : name === "password" && showPassword ? "text" : name;
+    const inputElement = (
+      <input
+        id={name}
+        name={name}
+        type={inputType}
+        autoComplete={name === "displayName" ? "name" : name === "email" ? "email" : isRegister ? "new-password" : "current-password"}
+        required
+        placeholder={placeholder}
+        minLength={name === "displayName" ? 2 : name === "password" && isRegister ? 10 : 1}
+        maxLength={name === "email" ? 254 : name === "password" ? 128 : 80}
+        readOnly={busy}
+        onChange={event => check(name, event.currentTarget.value)}
+        onBlur={event => check(name, event.currentTarget.value, true)}
+        aria-invalid={Boolean(error)}
+        aria-describedby={name + "-feedback"}
+      />
+    );
     return (
       <div className="auth-field">
         <label htmlFor={name}>{label}</label>
-        <input
-          id={name}
-          name={name}
-          type={name === "displayName" ? "text" : name}
-          autoComplete={name === "displayName" ? "name" : name === "email" ? "email" : isRegister ? "new-password" : "current-password"}
-          required
-          placeholder={placeholder}
-          minLength={name === "displayName" ? 2 : name === "password" && isRegister ? 10 : 1}
-          maxLength={name === "email" ? 254 : name === "password" ? 128 : 80}
-          readOnly={busy}
-          onChange={event => check(name, event.currentTarget.value)}
-          onBlur={event => check(name, event.currentTarget.value, true)}
-          aria-invalid={Boolean(error)}
-          aria-describedby={name + "-feedback"}
-        />
+        {name === "password" ? (
+          <div className="password-input-wrap">
+            {inputElement}
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword(visible => !visible)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+              title={showPassword ? "Hide password" : "Show password"}
+              disabled={busy}
+            >
+              <Eye size={16} strokeWidth={1.9} aria-hidden="true" />
+            </button>
+          </div>
+        ) : inputElement}
         <small id={name + "-feedback"} role="status"
           className={`field-validation ${error ? "field-error" : valid ? "field-valid" : ""}`}>
           {error ? <CircleAlert size={14} aria-hidden="true" /> : valid && <Check size={14} aria-hidden="true" />}
@@ -505,6 +526,7 @@ function AuthPage({
         return;
       }
       if (!form.isConnected) return;
+      setShowPassword(false);
       onAuthenticated(
         {
           id: result.user.id,
